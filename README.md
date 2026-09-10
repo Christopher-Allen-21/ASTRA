@@ -2,7 +2,7 @@
 
 The Penn State Masters of Software Engineering (MSE) program includes a culminating Capstone project. The goal of this Capstone project nicknamed ASTRA (Autonomous Spacecraft Telemetry & Runtime Architecture) will be to create a mission control simulator to direct satellites based on real-time telemetry data.
 
-**Key Features**
+## Key Features ##
 - Provide a user interface that shows one or more satellites/spacecraft in Earth’s orbit 
 - Provide a user interface that shows one or more ground stations on Earth 
 - Provide a mission control dashboard that displays real-time telemetry, diagnostics, and alerts from the satellites/spacecraft 
@@ -13,5 +13,5 @@ The Penn State Masters of Software Engineering (MSE) program includes a culminat
 - Allow the ground station mission control to send commands to the spacecraft during the contact window. Commands could include deploying the payload, starting a burn to change altitude and trajectory, diverting power away from non-critical systems, etc.
 - Create various scenarios that can simulate events like solar flare, battery failure, etc. 
 
-**Architecture**
+## Architecture ##
 <img width="1536" height="1024" alt="First Draft Architecture" src="https://github.com/user-attachments/assets/656988c6-4505-414c-b3e0-deec2d51ca69" />
