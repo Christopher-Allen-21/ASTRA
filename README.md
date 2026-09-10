@@ -14,3 +14,4 @@ The Penn State Masters of Software Engineering (MSE) program includes a culminat
 - Create various scenarios that can simulate events like solar flare, battery failure, etc. 
 
 **Architecture**
+<img width="1536" height="1024" alt="First Draft Architecture" src="https://github.com/user-attachments/assets/656988c6-4505-414c-b3e0-deec2d51ca69" />
