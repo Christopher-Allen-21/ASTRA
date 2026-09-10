@@ -1,2 +1,16 @@
-# ASTRA
-ASTRA, which stands for Autonomous Spacecraft Telemetry &amp; Runtime Architecture, is our capstone project for our Software Engineering degree at PSU World Campus. It is a mission control sim that allows the user to send real-time telemetry data from a satellite or spacecraft as it orbits the Earth
+# Penn State University - SWENG 894 - ASTRA Capstone Project
+
+The Penn State Masters of Software Engineering (MSE) program includes a culminating Capstone project. The goal of this Capstone project nicknamed ASTRA (Autonomous Spacecraft Telemetry & Runtime Architecture) will be to create a mission control simulator to direct satellites based on real-time telemetry data.
+
+**Key Features**
+- Provide a user interface that shows one or more satellites/spacecraft in Earth’s orbit 
+- Provide a user interface that shows one or more ground stations on Earth 
+- Provide a mission control dashboard that displays real-time telemetry, diagnostics, and alerts from the satellites/spacecraft 
+- Simulate one or more orbiting satellites
+- Simulate changing conditions with battery depletion, temperature changes, altitude changes, etc. 
+- Simulate ground station acquisition of signal (AOS) when the spacecraft rises above the horizon and communication begins 
+- Simulate ground station loss of signal (LOS) when the spacecraft drops below the horizon and the connection ends 
+- Allow the ground station mission control to send commands to the spacecraft during the contact window. Commands could include deploying the payload, starting a burn to change altitude and trajectory, diverting power away from non-critical systems, etc.
+- Create various scenarios that can simulate events like solar flare, battery failure, etc. 
+
+**Architecture**
