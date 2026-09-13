@@ -1,10 +1,24 @@
-import { Viewer } from "resium";
-import "cesium/Build/Cesium/Widgets/widgets.css";
 import {useState} from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
+import { Viewer, Entity, BillboardGraphics } from "resium";
+import { Cartesian3, Color } from "cesium";
+import "cesium/Build/Cesium/Widgets/widgets.css";
+
+
+import { MdLocationPin } from "react-icons/md";
+import { MdSatelliteAlt } from "react-icons/md";
+
 import PauseButton from "./components/pause-button";
 
 function App() {
   const [isPaused, setIsPaused] = useState(false);
+
+  const satellitePos = Cartesian3.fromDegrees(-75.59777, 40.03883, 550000);
+  const satellitePin = `data:image/svg+xml,${encodeURIComponent(renderToStaticMarkup(<MdSatelliteAlt color="white" />))}`;
+
+  const JSCPos = Cartesian3.fromDegrees(-95.088889, 29.558333, 0);
+  const JSCPin = `data:image/svg+xml,${encodeURIComponent(renderToStaticMarkup(<MdLocationPin color="#00c950" />))}`;
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-black text-slate-200 font-sans">
@@ -23,7 +37,32 @@ function App() {
           sceneModePicker={false} 
           selectionIndicator={false} 
           navigationHelpButton={false} 
-        />
+        >
+          <Entity
+            position={satellitePos}
+            name="Satellite"
+            description="A satellite in low Earth orbit"
+          >
+            <BillboardGraphics
+              image={satellitePin}
+              color={Color.fromCssColorString("#FFFFFF")}
+              width={24}
+              height={24}
+            />
+          </Entity>
+
+          <Entity
+            position={JSCPos}
+            name="Johnson Space Center"
+            description="NASA's Johnson Space Center in Houston, Texas"
+          >
+              <BillboardGraphics
+                image={JSCPin}
+                width={20}
+                height={20}
+              />
+          </Entity>
+        </Viewer>
       </div>
 
       {/* 2. Top Bar: Gamification & Scenarios */}

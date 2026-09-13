@@ -14,6 +14,7 @@
     "cesium": "^1.145.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "react-icons": "^5.7.0",
     "resium": "^1.26.0",
     "tailwindcss": "^4.3.3"
   },
