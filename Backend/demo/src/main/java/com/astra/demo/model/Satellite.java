@@ -24,7 +24,19 @@ public class Satellite {
 
     private Double altitude;
 
-    private Double velocity;
+    private Double velocity; // really Speed as no direction included
+
+    private Double latitude;
+
+    private Double longitude;
+
+    private Double batteryLevel;
+
+    private Double temperature;
+
+    private Boolean payloadDeployed = false;
+
+    private Boolean solarPanelsDeployed = false;
 
     public Satellite() {
     }
