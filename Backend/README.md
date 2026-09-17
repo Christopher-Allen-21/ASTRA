@@ -1,6 +1,13 @@
 # SpringBoot Backend
 
 ## To Run
+- Load .env values
+```bash
+set -a
+source .env
+set +a
+```
+
 - Navigate to ./ASTRA/Backend/demo
 
 - Mac:
