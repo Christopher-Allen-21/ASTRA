@@ -8,6 +8,11 @@ source .env
 set +a
 ```
 
+- Compile new changes
+```bash
+./mvnw clean compile  
+```
+
 - Navigate to ./ASTRA/Backend/demo
 
 - Mac:
