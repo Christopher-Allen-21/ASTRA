@@ -11,9 +11,11 @@ import java.util.Optional;
 public class SatelliteService {
 
     private final SatelliteRepository satelliteRepository;
+    private final OrbitalSimulationService orbitalSimulationService;
 
-    public SatelliteService(SatelliteRepository satelliteRepository) {
+    public SatelliteService(SatelliteRepository satelliteRepository, OrbitalSimulationService orbitalSimulationService) {
         this.satelliteRepository = satelliteRepository;
+        this.orbitalSimulationService = orbitalSimulationService;
     }
 
     public List<Satellite> getAllSatellites() {
@@ -25,6 +27,10 @@ public class SatelliteService {
     }
 
     public Satellite createSatellite(Satellite satellite) {
+        Satellite savedSatellite = satelliteRepository.save(satellite);
+
+        orbitalSimulationService.initializeSatellite(savedSatellite); // uses OreKit to set initial geodetic position and velocity and then run simulation
+
         return satelliteRepository.save(satellite);
     }
 
