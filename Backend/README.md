@@ -15,12 +15,12 @@ set +a
 
 - Navigate to ./ASTRA/Backend/demo
 
-- Mac:
+    - Mac:
 ```bash
 ./mvnw clean spring-boot:run
 ```
 
-- Windows:
+    - Windows:
 ```bash
 mvnw.cmd clean spring-boot:run
 ```

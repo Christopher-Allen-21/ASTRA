@@ -1,17 +1,15 @@
 package com.astra.demo.model;
 
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 @Entity
 @Table(name = "satellites")
 @Getter
 @Setter
+@NoArgsConstructor
 public class Satellite {
 
     @Id
@@ -19,37 +17,43 @@ public class Satellite {
     private Long id;
 
     private String name;
-
     private Double mass;
 
-    private Double altitude;
+    @Enumerated(EnumType.STRING)
+    private OrbitAltitudeType orbitAltitudeType;
 
+    @Enumerated(EnumType.STRING)
+    private OrbitPathType orbitPathType;
+
+    /* 
+    
+        NOTE: 
+        
+        OreKit internally uses radians and SI units 
+
+        For human user comfort/familiarity, we will use degrees for angles and meters for distances in the database and API. 
+        Conversion to radians and SI units will be handled in the service layer when interacting with OreKit.
+    
+    */
+
+    // Orbital elements
+    private Double semiMajorAxis; // meters
+    private Double eccentricity; // unitless
+    private Double inclination; // degrees
+    private Double argumentOfPerigee; // degrees
+    private Double raan; // degrees
+    private Double meanAnomaly; // degrees
+
+    // Current dynamic state
+    private Double latitude; // degrees
+    private Double longitude; // degrees
+    private Double altitude; // meters
     private Double velocity; // really Speed as no direction included
 
-    private Double latitude;
-
-    private Double longitude;
-
-    private Double batteryLevel;
-
-    private Double temperature;
-
+    // Satellite state
     private Boolean payloadDeployed = false;
-
     private Boolean solarPanelsDeployed = false;
+    private Double temperature; // degrees Celsius
+    private Double batteryLevel; // percentage
 
-    public Satellite() {
-    }
-
-    public Satellite(
-            String name,
-            Double mass,
-            Double altitude,
-            Double velocity) {
-
-        this.name = name;
-        this.mass = mass;
-        this.altitude = altitude;
-        this.velocity = velocity;
-    }
 }
