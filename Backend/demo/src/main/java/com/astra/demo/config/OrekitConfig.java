@@ -1,14 +1,13 @@
 package com.astra.demo.config;
 
-import jakarta.annotation.PostConstruct;
+import java.io.File;
 
 import org.orekit.data.DataContext;
 import org.orekit.data.DataProvidersManager;
 import org.orekit.data.DirectoryCrawler;
-
 import org.springframework.stereotype.Component;
 
-import java.io.File;
+import jakarta.annotation.PostConstruct;
 
 @Component
 public class OrekitConfig {
@@ -16,7 +15,7 @@ public class OrekitConfig {
     @PostConstruct
     public void initializeOrekit() {
 
-        File orekitData = new File("src/main/resources/orekit-data");
+        File orekitData = new File("orekit-data");
 
         if (!orekitData.exists()) {
             throw new IllegalStateException(
