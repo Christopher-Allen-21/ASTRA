@@ -5,19 +5,21 @@ import { Viewer, Entity, BillboardGraphics, ModelGraphics } from "resium";
 import { Cartesian3, Color, SceneTransforms } from "cesium";
 import "cesium/Build/Cesium/Widgets/widgets.css";
 
-import { MdLocationPin, MdSatelliteAlt } from "react-icons/md";
+import { MdLocationPin } from "react-icons/md";
 import PauseButton from "./components/pause-button";
 
 function App() {
   const [isPaused, setIsPaused] = useState(false);
   const [cesiumViewer, setCesiumViewer] = useState<any>(null);
   const [selectedFeature, setSelectedFeature] = useState<any>(null);
-  const [posts, setPosts] = useState<any[]>([]);
+  const [satelliteData, setSatelliteData] = useState<any[]>([]);
   
   const popupRef = useRef<HTMLDivElement | null>(null);
 
-  const satellitePos = Cartesian3.fromDegrees(-75.59777, 40.03883, 550000);
-  const satellitePin = `data:image/svg+xml,${encodeURIComponent(renderToStaticMarkup(<MdSatelliteAlt color="#ffffff" />))}`;
+  const satelliteInfo = satelliteData?.[0];
+  const satellitePos = satelliteInfo
+    ? Cartesian3.fromDegrees(satelliteInfo.longitude, satelliteInfo.latitude, satelliteInfo.altitude)
+    : Cartesian3.fromDegrees(-75.59777, 40.03883, 550000);
 
   const JSCPos = Cartesian3.fromDegrees(-95.088889, 29.558333, 0);
   const JSCPin = `data:image/svg+xml,${encodeURIComponent(renderToStaticMarkup(<MdLocationPin color="#00c950" />))}`;
@@ -26,7 +28,8 @@ function App() {
     fetch("http://localhost:8080/api/satellites")
       .then((response) => response.json())
       .then((data) => {
-        setPosts(data);
+        setSatelliteData(data);
+        console.log(data);
       })
       .catch((error) => {
         console.error("Error fetching satellite data:", error);
@@ -186,24 +189,32 @@ function App() {
         {/* LIVE TELEMETRY SECTION */}
         <div>
           <h2 className="text-xs font-bold tracking-widest text-slate-400 border-b border-slate-700 pb-2 mb-3">LIVE TELEMETRY</h2>
-            {posts.map((post) => {
+            {satelliteData.map((data) => {
               return (
                 <div className="flex flex-col gap-2 font-mono text-sm">
                   <div className="flex justify-between">
-                    <span className="text-slate-400">TEMPERATURE:</span>
-                    <span className="text-green-400">{post.temperature} °C</span>
-                  </div>
-                  <div className="flex justify-between">
                     <span className="text-slate-400">VELOCITY:</span>
-                    <span>{post.velocity} km/s</span>
+                    <span>{data.velocity.toFixed(2)} km/s</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-400">ALTITUDE:</span>
-                    <span>{post.altitude} km</span>
+                    <span>{data.altitude.toFixed(2)} km</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">LATITUDE:</span>
+                    <span>{data.latitude.toFixed(4)}°</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">LONGITUDE:</span>
+                    <span>{data.longitude.toFixed(4)}°</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">TEMPERATURE:</span>
+                    <span className="text-green-400">{data.temperature} °C</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-400">BATTERY:</span>
-                    <span>{post.batteryLevel}%</span>
+                    <span>{data.batteryLevel}%</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-400">FUEL:</span>
