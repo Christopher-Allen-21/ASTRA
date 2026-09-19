@@ -12,6 +12,7 @@ function App() {
   const [isPaused, setIsPaused] = useState(false);
   const [cesiumViewer, setCesiumViewer] = useState<any>(null);
   const [selectedFeature, setSelectedFeature] = useState<any>(null);
+  const [posts, setPosts] = useState<any[]>([]);
   
   const popupRef = useRef<HTMLDivElement | null>(null);
 
@@ -22,7 +23,18 @@ function App() {
   const JSCPin = `data:image/svg+xml,${encodeURIComponent(renderToStaticMarkup(<MdLocationPin color="#00c950" />))}`;
 
   useEffect(() => {
-    // If the viewer isn't ready yet, wait.
+    fetch("http://localhost:8080/api/satellites")
+      .then((response) => response.json())
+      .then((data) => {
+        setPosts(data);
+      })
+      .catch((error) => {
+        console.error("Error fetching satellite data:", error);
+      });
+  }, []);
+  
+  // Effect to handle selected entity changes and update the popup position
+  useEffect(() => {
     if (!cesiumViewer) return;
 
     const onSelectedEntityChanged = (entity: any) => {
@@ -174,31 +186,35 @@ function App() {
         {/* LIVE TELEMETRY SECTION */}
         <div>
           <h2 className="text-xs font-bold tracking-widest text-slate-400 border-b border-slate-700 pb-2 mb-3">LIVE TELEMETRY</h2>
-          <div className="flex flex-col gap-2 font-mono text-sm">
-            <div className="flex justify-between">
-              <span className="text-slate-400">TEMPERATURE:</span>
-              <span className="text-green-400">-12.5 °C</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-400">SPEED:</span>
-              <span>7.66 km/s</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-400">ALTITUDE:</span>
-              <span>528.4 km</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-400">BATTERY:</span>
-              <span>95%</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-400">FUEL:</span>
-              <span>95%</span>
-            </div>
-            <div className="w-full bg-slate-800 rounded-full h-2.5 mt-2">
-                <div className="bg-green-400 h-2.5 rounded-full" style={{ width: '85%' }}></div>
-            </div>
-          </div>
+            {posts.map((post) => {
+              return (
+                <div className="flex flex-col gap-2 font-mono text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">TEMPERATURE:</span>
+                    <span className="text-green-400">{post.temperature} °C</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">VELOCITY:</span>
+                    <span>{post.velocity} km/s</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">ALTITUDE:</span>
+                    <span>{post.altitude} km</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">BATTERY:</span>
+                    <span>{post.batteryLevel}%</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-400">FUEL:</span>
+                    <span>95%</span>
+                  </div>
+                  <div className="w-full bg-slate-800 rounded-full h-2.5 mt-2">
+                      <div className="bg-green-400 h-2.5 rounded-full" style={{ width: '85%' }}></div>
+                  </div>
+                </div>
+              );
+            })}
         </div>
 
         {/* DIAGNOSTICS SECTION */}

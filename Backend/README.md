@@ -2,11 +2,16 @@
 
 ## To Run
 - Load .env values
-```bash
-set -a
-source .env
-set +a
-```
+  - Mac:
+    ```bash
+    set -a
+    source .env
+    set +a
+    ```
+  - Windows:
+    ```powershell
+    Get-Content .env | Where-Object { $_ -match '^([^#=]+)=(.*)$' } | ForEach-Object { [System.Environment]::SetEnvironmentVariable($matches[1].Trim(), $matches[2].Trim(), 'Process') }
+    ```
 
 - Compile new changes
 ```bash
@@ -20,8 +25,8 @@ set +a
         ./mvnw clean spring-boot:run
         ```
     - Windows: 
-        ```bash 
-        mvnw.cmd clean spring-boot:run
+        ```powershell 
+        ./mvnw.cmd clean spring-boot:run
         ```
 
 
