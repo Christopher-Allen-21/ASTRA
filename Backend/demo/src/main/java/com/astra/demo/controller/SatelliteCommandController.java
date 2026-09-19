@@ -67,10 +67,10 @@ public class SatelliteCommandController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
-    @PutMapping("/deploy-solar-panels")
-    public ResponseEntity<Satellite> deploySolarPanels(@PathVariable Long satelliteId) {
+    @PutMapping("/toggle-solar-panels")
+    public ResponseEntity<Satellite> toggleSolarPanels(@PathVariable Long satelliteId) {
 
-        return satelliteCommandService.deploySolarPanels(satelliteId)
+        return satelliteCommandService.toggleSolarPanels(satelliteId)
                 .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
     }

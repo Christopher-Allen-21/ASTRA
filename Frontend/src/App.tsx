@@ -13,22 +13,29 @@ function App() {
   const [cesiumViewer, setCesiumViewer] = useState<any>(null);
   const [selectedFeature, setSelectedFeature] = useState<any>(null);
   const [satelliteData, setSatelliteData] = useState<any[]>([]);
-  
+  const [johnsonSpaceCenterData, setJohnsonSpaceCenterData] = useState<any[]>([]);
+  const [solarPanelDeployed, setSolarPanelDeployed] = useState(false);
+  const [payloadSecured, setPayloadSecured] = useState(true);
+
   const popupRef = useRef<HTMLDivElement | null>(null);
 
-  const satelliteInfo = satelliteData?.[0];
-  const satellitePos = satelliteInfo
-    ? Cartesian3.fromDegrees(satelliteInfo.longitude, satelliteInfo.latitude, satelliteInfo.altitude)
-    : Cartesian3.fromDegrees(-75.59777, 40.03883, 550000);
+  const satellitePos = satelliteData?.[0]
+    ? Cartesian3.fromDegrees(satelliteData[0].longitude, satelliteData[0].latitude, satelliteData[0].altitude)
+    : Cartesian3.fromDegrees(0, 0, 0);
 
-  const JSCPos = Cartesian3.fromDegrees(-95.088889, 29.558333, 0);
+  const johnsonSpaceCenterPos = johnsonSpaceCenterData?.[0]
+    ? Cartesian3.fromDegrees(johnsonSpaceCenterData[0].longitude, johnsonSpaceCenterData[0].latitude, johnsonSpaceCenterData[0].altitude)
+    : Cartesian3.fromDegrees(0, 0, 0);
   const JSCPin = `data:image/svg+xml,${encodeURIComponent(renderToStaticMarkup(<MdLocationPin color="#00c950" />))}`;
 
+  // Get satellite data from the API
   useEffect(() => {
     fetch("http://localhost:8080/api/satellites")
       .then((response) => response.json())
       .then((data) => {
         setSatelliteData(data);
+        setSolarPanelDeployed(data[0].solarPanelsDeployed); 
+        setPayloadSecured(data[0].payloadSecured);
         console.log(data);
       })
       .catch((error) => {
@@ -36,6 +43,66 @@ function App() {
       });
   }, []);
   
+  // Get ground station data from the API
+  useEffect(() => {
+    fetch("http://localhost:8080/api/ground-stations")
+      .then((response) => response.json())
+      .then((data) => {
+        setJohnsonSpaceCenterData(data);
+        console.log(data);
+      })
+      .catch((error) => {
+        console.error("Error fetching ground station data:", error);
+      });
+  }, []);
+
+  const toggleSolarPanels = async () => {
+    console.log("Toggling solar panels...");
+    
+    const response = await fetch(`http://localhost:8080/api/satellites/${satelliteData[0]?.id}/commands/toggle-solar-panels`, {
+      method: "PUT",
+      headers: {
+        'content-type': 'application/json'
+      }
+    });
+    
+    if (!response.ok) {
+      console.error("Failed to toggle solar panels:", response.statusText);
+    } else {
+      const data = await response.json();
+      if (solarPanelDeployed) {
+        console.log("Solar panels retracted successfully.", data);
+      } else {
+        console.log("Solar panels deployed successfully.", data);
+      }
+      setSolarPanelDeployed(!solarPanelDeployed);
+    }
+
+  };
+
+    const deployPayload = async () => {
+      if (!payloadSecured) {
+        console.warn("Payload is already deployed.");
+        return;
+      }
+      console.log("Deploying payload...");
+      
+      const response = await fetch(`http://localhost:8080/api/satellites/${satelliteData[0]?.id}/commands/deploy-payload`, {
+        method: "PUT",
+        headers: {
+          'content-type': 'application/json'
+        }
+      });
+      
+      if (!response.ok) {
+        console.error("Failed to deploy payload:", response.statusText);
+      } else {
+        const data = await response.json();
+        console.log("Payload deployed successfully.", data);
+        setPayloadSecured(false);
+      }
+  };
+
   // Effect to handle selected entity changes and update the popup position
   useEffect(() => {
     if (!cesiumViewer) return;
@@ -142,7 +209,7 @@ function App() {
           </Entity>
 
           <Entity
-            position={JSCPos}
+            position={johnsonSpaceCenterPos}
             name="Johnson Space Center"
             description="NASA's Johnson Space Center in Houston, Texas"
           >
@@ -232,8 +299,8 @@ function App() {
         <div>
           <h2 className="text-xs font-bold tracking-widest text-slate-400 border-b border-slate-700 pb-2 mb-3">DIAGNOSTICS</h2>
           <ul className="flex flex-col gap-2 font-mono text-xs text-slate-300">
-            <li>&gt; Solar Array: <span className="text-green-400">DEPLOYED</span></li>
-            <li>&gt; Payload: <span className="text-green-400">SECURED</span></li>
+            <li>&gt; Solar Array: <span className={solarPanelDeployed ? "text-green-400" : "text-yellow-400"}>{solarPanelDeployed ? "DEPLOYED" : "RETRACTED"}</span></li>
+            <li>&gt; Payload: <span className={payloadSecured ? "text-green-400" : "text-yellow-400"}>{payloadSecured ? "SECURED" : "DEPLOYED"}</span></li>
             <li>&gt; Power Gen: <span className="text-green-400">OPTIMAL</span></li>
           </ul>
         </div>
@@ -244,8 +311,8 @@ function App() {
       <div className="absolute bottom-4 left-4 right-4 h-16 z-10 bg-slate-900/80 backdrop-blur-md border border-slate-700 rounded-lg px-6 flex justify-between items-center shadow-lg">
         <div className="flex items-center gap-4">
           <h2 className="text-xs font-bold tracking-widest text-slate-400 pt-1 pr-2">COMMAND PANEL</h2>
-          <button className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">DEPLOY SOLAR PANEL</button>
-          <button className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">DEPLOY PAYLOAD</button>
+          <button onClick={toggleSolarPanels} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">TOGGLE SOLAR PANELS</button>
+          <button onClick={deployPayload} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">DEPLOY PAYLOAD</button>
           <button className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">IMPLEMENT BURN</button>
           <button className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider ">DIVERT POWER</button>
         </div>

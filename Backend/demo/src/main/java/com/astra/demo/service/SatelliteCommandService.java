@@ -72,11 +72,10 @@ public class SatelliteCommandService {
                 });
     }
 
-    public Optional<Satellite> deploySolarPanels(Long satelliteId) {
-
+    public Optional<Satellite> toggleSolarPanels(Long satelliteId) {
         return satelliteRepository.findById(satelliteId)
                 .map(satellite -> {
-                    satellite.setSolarPanelsDeployed(true);
+                    satellite.setSolarPanelsDeployed(!satellite.getSolarPanelsDeployed());
                     return satelliteRepository.save(satellite);
                 });
     }
