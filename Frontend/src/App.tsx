@@ -13,19 +13,19 @@ function App() {
   const [cesiumViewer, setCesiumViewer] = useState<any>(null);
   const [selectedFeature, setSelectedFeature] = useState<any>(null);
   const [satelliteData, setSatelliteData] = useState<any[]>([]);
-  const [johnsonSpaceCenterData, setJohnsonSpaceCenterData] = useState<any[]>([]);
+  const [groundStationData, setGroundStationData] = useState<any[]>([]);
   const [solarPanelDeployed, setSolarPanelDeployed] = useState(false);
   const [payloadSecured, setPayloadSecured] = useState(true);
 
   const popupRef = useRef<HTMLDivElement | null>(null);
 
-  const satellitePos = satelliteData?.[0]
-    ? Cartesian3.fromDegrees(satelliteData[0].longitude, satelliteData[0].latitude, satelliteData[0].altitude)
-    : Cartesian3.fromDegrees(0, 0, 0);
+  // const satellitePos = satelliteData?.[0]
+  //   ? Cartesian3.fromDegrees(satelliteData[0].longitude, satelliteData[0].latitude, satelliteData[0].altitude)
+  //   : Cartesian3.fromDegrees(0, 0, 0);
 
-  const johnsonSpaceCenterPos = johnsonSpaceCenterData?.[0]
-    ? Cartesian3.fromDegrees(johnsonSpaceCenterData[0].longitude, johnsonSpaceCenterData[0].latitude, johnsonSpaceCenterData[0].altitude)
-    : Cartesian3.fromDegrees(0, 0, 0);
+  // const johnsonSpaceCenterPos = johnsonSpaceCenterData?.[0]
+  //   ? Cartesian3.fromDegrees(johnsonSpaceCenterData[0].longitude, johnsonSpaceCenterData[0].latitude, johnsonSpaceCenterData[0].altitude)
+  //   : Cartesian3.fromDegrees(0, 0, 0);
   const JSCPin = `data:image/svg+xml,${encodeURIComponent(renderToStaticMarkup(<MdLocationPin color="#00c950" />))}`;
 
   // Get satellite data from the API
@@ -48,7 +48,7 @@ function App() {
     fetch("http://localhost:8080/api/ground-stations")
       .then((response) => response.json())
       .then((data) => {
-        setJohnsonSpaceCenterData(data);
+        setGroundStationData(data);
         console.log(data);
       })
       .catch((error) => {
@@ -195,31 +195,40 @@ function App() {
           selectionIndicator={false} 
           navigationHelpButton={false} 
         >
-          <Entity
-            position={satellitePos}
-            name="Satellite"
-            description="A satellite in low Earth orbit"
-            // viewFrom={new Cartesian3(0, -8000000, 8000000)}
-          >
-            <ModelGraphics
-              uri="/3D Models/AcrimSAT-A.glb"
-              minimumPixelSize={64}
-              maximumScale={100000}
-              scale={2000}
-            />
-          </Entity>
-
-          <Entity
-            position={johnsonSpaceCenterPos}
-            name="Johnson Space Center"
-            description="NASA's Johnson Space Center in Houston, Texas"
-          >
-              <BillboardGraphics
-                image={JSCPin}
-                width={20}
-                height={20}
+          {/* SATELLITES */}
+          {satelliteData.map((satellite, index) => (
+            <Entity
+              key={satellite.id || `satellite-${index}`}
+              id={satellite.id || `satellite-${index}`}
+              position={Cartesian3.fromDegrees(satellite.longitude, satellite.latitude, satellite.altitude)}
+              name={satellite.name || `Satellite ${index + 1}`}
+              description={`${"A satellite in "}${satellite.orbitAltitudeType}${" orbit on an "}${satellite.orbitPathType}${" path"}`}
+            >
+              <ModelGraphics
+                uri="/3D Models/AcrimSAT-A.glb"
+                minimumPixelSize={64}
+                maximumScale={100000}
+                scale={2000}
               />
-          </Entity>
+            </Entity>
+          ))}
+
+          {/* GROUND STATIONS */}
+          {groundStationData.map((station, index) => (
+            <Entity
+              key={station.id || `ground-station-${index}`}
+              id={station.id || `ground-station-${index}`}
+              position={Cartesian3.fromDegrees(station.longitude, station.latitude, station.altitude)}
+              name={station.name || `Ground Station ${index + 1}`}
+              description={station.description || "A ground station"}
+            >
+                <BillboardGraphics
+                  image={JSCPin}
+                  width={20}
+                  height={20}
+                />
+            </Entity>
+          ))}
         </Viewer>
       </div>
 
