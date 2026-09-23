@@ -2,7 +2,7 @@ import { useRef, useState, useEffect } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { Viewer, Entity, BillboardGraphics, ModelGraphics } from "resium";
-import { Cartesian3, Color, SceneTransforms } from "cesium";
+import { Cartesian3, EasingFunction, HeadingPitchRange, SceneTransforms, Math as CesiumMath } from "cesium";
 import "cesium/Build/Cesium/Widgets/widgets.css";
 
 import { MdLocationPin } from "react-icons/md";
@@ -113,6 +113,12 @@ function App() {
           name: entity.name,
           description: entity.description ? entity.description.getValue(cesiumViewer.clock.currentTime) : ""
         });
+
+        cesiumViewer.flyTo(entity, {
+          duration: 3,
+          easingFunction: EasingFunction.QUADRATIC_IN,
+          offset: new HeadingPitchRange(0, CesiumMath.toRadians(-45), 900000)
+        });
       } else {
         setSelectedFeature(null);
       }
@@ -193,13 +199,8 @@ function App() {
             position={satellitePos}
             name="Satellite"
             description="A satellite in low Earth orbit"
+            // viewFrom={new Cartesian3(0, -8000000, 8000000)}
           >
-            {/* <BillboardGraphics
-              image={satellitePin}
-              color={Color.fromCssColorString("#FFFFFF")}
-              width={24}
-              height={24}
-            /> */}
             <ModelGraphics
               uri="/3D Models/AcrimSAT-A.glb"
               minimumPixelSize={64}
