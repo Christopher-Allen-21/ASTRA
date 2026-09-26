@@ -55,21 +55,13 @@ public class GroundStationController {
         return ResponseEntity.ok(createdGroundStation);
     }
 
-    @PostMapping("/{id}/upcoming-windows")
-        public ResponseEntity<List<ContactWindow>> getUpcomingWindows(
-                @PathVariable Long id,
-                @RequestBody CommunicationSimulationRequest request) {
-            // Override request ground station with the one from path variable
-            return groundStationService.getGroundStationById(id)
-                .map(station -> {
-                    var updatedRequest = new CommunicationSimulationRequest(
-                        request.tleLine1(), request.tleLine2(), station, 
-                        request.linkBudget(), request.durationSeconds(), request.stepSeconds()
-                    );
-                    return ResponseEntity.ok(commService.calculateUpcomingWindows(updatedRequest));
-                })
+
+    @GetMapping("/{id}/upcoming-windows")
+    public ResponseEntity<List<ContactWindow>> getUpcomingWindows(@PathVariable Long id) {
+        return groundStationService.getGroundStationById(id)
+                .map(station -> ResponseEntity.ok(contactService.getNextContactWindows(station)))
                 .orElse(ResponseEntity.notFound().build());
-        }
+    }
 
     @PutMapping("/{id}")
     public ResponseEntity<GroundStation> updateGroundStation(

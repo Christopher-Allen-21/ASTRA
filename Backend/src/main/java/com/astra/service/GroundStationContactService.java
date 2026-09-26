@@ -2,8 +2,11 @@ package com.astra.service;
 
 import com.astra.dto.CommunicationSimulationModels.ActiveCommunication;
 import com.astra.dto.CommunicationSimulationModels.ContactWindow;
+import com.astra.repository.SatelliteRepository;
+import com.astra.service.OrbitalSimulationService;
 import com.astra.model.GroundStation;
 import com.astra.model.Satellite;
+
 import org.orekit.bodies.GeodeticPoint;
 import org.orekit.bodies.OneAxisEllipsoid;
 import org.orekit.frames.Frame;
@@ -12,16 +15,31 @@ import org.orekit.frames.TopocentricFrame;
 import org.orekit.models.earth.ReferenceEllipsoid;
 import org.orekit.utils.IERSConventions;
 import org.springframework.stereotype.Service;
+import org.orekit.time.AbsoluteDate;
+import org.orekit.time.TimeScalesFactory;
+import org.orekit.propagation.analytical.KeplerianPropagator;
+import org.orekit.propagation.SpacecraftState;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
+import java.time.Instant;
+
 @Service
 public class GroundStationContactService {
 
     private final Map<Long, Map<Long, ActiveCommunication>> activeContacts = new ConcurrentHashMap<>();
+
+    private final OrbitalSimulationService orbitalSimulationService;
+    private final SatelliteRepository satelliteRepository;
+
+    public GroundStationContactService(OrbitalSimulationService orbitalSimulationService, SatelliteRepository satelliteRepository) {
+        this.orbitalSimulationService = orbitalSimulationService;
+        this.satelliteRepository = satelliteRepository;
+    }
 
     public void evaluateContact(GroundStation station, Satellite satellite, double minElevationDeg) {
         Frame earthFrame = FramesFactory.getITRF(IERSConventions.IERS_2010, true);
@@ -63,5 +81,62 @@ public class GroundStationContactService {
             return List.of();
         }
         return List.copyOf(activeContacts.get(stationId).values());
+    }
+
+    public List<ContactWindow> getNextContactWindows(GroundStation station) {
+        List <ContactWindow> windows = new ArrayList<>();
+        List <Satellite> satellites = satelliteRepository.findAll();
+
+        Frame earthFrame = FramesFactory.getITRF(IERSConventions.IERS_2010, true);
+        OneAxisEllipsoid earth = ReferenceEllipsoid.getWgs84(earthFrame);
+        GeodeticPoint stationPoint = new GeodeticPoint(
+            Math.toRadians(station.getLatitude()),
+            Math.toRadians(station.getLongitude()),
+            station.getAltitude()
+        );
+
+        TopocentricFrame stationFrame = new TopocentricFrame(earth, stationPoint, "Ground Station");
+
+        for (Satellite satellite : satellites) {
+            KeplerianPropagator propagator = orbitalSimulationService.getPropagator(satellite.getId());
+            AbsoluteDate currentDate = orbitalSimulationService.getCurrentSimulationDate(satellite.getId());
+
+            if (propagator == null || currentDate == null) continue;
+
+            AbsoluteDate searchDate = currentDate;
+            AbsoluteDate endDate = currentDate.shiftedBy(24 * 3600.0);
+            double stepSeconds = 60.0;
+
+            Instant windowStart = null;
+            Instant windowEnd = null;
+
+            while (searchDate.compareTo(endDate) <= 0) {
+                SpacecraftState state = propagator.propagate(searchDate);
+
+                double elevationRad = stationFrame.getElevation(
+                    state.getPVCoordinates().getPosition(),
+                    state.getFrame(),
+                    searchDate
+                );
+                double elevationDeg = Math.toDegrees(elevationRad);
+
+                if (elevationDeg >= 5.0) {
+                    if (windowStart == null) {
+                        windowStart = searchDate.toDate(TimeScalesFactory.getUTC()).toInstant();
+                    }
+                } else if (windowStart != null) {
+                    windowEnd = searchDate.toDate(TimeScalesFactory.getUTC()).toInstant();
+                    break;
+                }
+
+                searchDate = searchDate.shiftedBy(stepSeconds);
+            }
+
+            if (windowStart != null) {
+                if (windowEnd == null) windowEnd = endDate.toDate(TimeScalesFactory.getUTC()).toInstant();
+                windows.add(new ContactWindow(satellite.getId(), station.getId(), windowStart, windowEnd));
+            }
+        }
+        return windows;
     }
 }

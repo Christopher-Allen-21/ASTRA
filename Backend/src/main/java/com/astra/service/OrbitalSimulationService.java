@@ -75,6 +75,14 @@ public class OrbitalSimulationService {
         updateSatelliteState(satellite, propagator, initialDate);
     }
 
+    public org.orekit.propagation.analytical.KeplerianPropagator getPropagator(Long satelliteId) {
+        return propagators.get(satelliteId);
+    }
+
+    public org.orekit.time.AbsoluteDate getCurrentSimulationDate(Long satelliteId) {
+        return simulationDates.get(satelliteId);
+    }
+
     public Satellite propagateSatellite(Long satelliteId, double seconds) {
 
         Satellite satellite =
