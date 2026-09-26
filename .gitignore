@@ -4,6 +4,7 @@
 # Dependency directories
 node_modules/
 jspm_packages/
+actions-runner/
 
 # npm cache error log
 npm-debug.log
