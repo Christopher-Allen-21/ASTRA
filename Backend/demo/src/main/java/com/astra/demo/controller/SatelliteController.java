@@ -14,15 +14,21 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.astra.demo.model.Satellite;
 import com.astra.demo.service.SatelliteService;
+import com.astra.demo.service.CommunicationSimulationService;
+
+import com.astra.demo.dto.CommunicationSimulationModels.CommunicationSimulationRequest;
+import com.astra.demo.dto.CommunicationSimulationModels.TelemetryPoint;
 
 @RestController
 @RequestMapping("/api/satellites")
 public class SatelliteController {
 
     private final SatelliteService satelliteService;
+    private final CommunicationSimulationService communicationSimulationService;
 
-    public SatelliteController(SatelliteService satelliteService) {
+    public SatelliteController(SatelliteService satelliteService, CommunicationSimulationService communicationSimulationService) {
         this.satelliteService = satelliteService;
+        this.communicationSimulationService = communicationSimulationService;
     }
 
     @GetMapping
@@ -46,6 +52,12 @@ public class SatelliteController {
                 satelliteService.createSatellite(satellite);
 
         return ResponseEntity.ok(createdSatellite);
+    }
+
+    @PostMapping("/simulate")
+    public ResponseEntity<List<TelemetryPoint>> simulateCommunicationPass(@RequestBody CommunicationSimulationRequest request) {
+        List<TelemetryPoint> results = communicationSimulationService.simulatePass(request);
+        return ResponseEntity.ok(results);
     }
 
     @PutMapping("/{id}")
