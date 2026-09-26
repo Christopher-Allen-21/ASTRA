@@ -123,6 +123,34 @@ public class CommunicationSimulationService {
         return telemetrySeries;
     }
 
+    public List<ContactWindow> calculateUpcomingWindows(CommunicationSimulationRequest request) {
+        List<TelemetryPoint> fullPass = simulatePass(request);
+        List<ContactWindow> windows = new ArrayList<>();
+        
+        Instant windowStart = null;
+        
+        for (TelemetryPoint point : fullPass) {
+            if (point.isVisible() && windowStart == null) {
+                windowStart = point.timestamp(); // Satellite rose above mask
+            } else if (!point.isVisible() && windowStart != null) {
+                windows.add(new ContactWindow(
+                    1L, // Retrieve actual satellite ID mapping
+                    request.groundStation().getId(), 
+                    windowStart, 
+                    point.timestamp() // Satellite set below mask
+                ));
+                windowStart = null;
+            }
+        }
+        
+        // Close window if simulation ends while satellite is still visible
+        if (windowStart != null) {
+            windows.add(new ContactWindow(1L, request.groundStation().getId(), windowStart, fullPass.get(fullPass.size() - 1).timestamp()));
+        }
+        
+        return windows;
+    }
+
     // Calculate the Free Space Path Loss (FSPL) in dB
     private double calculateFSPL(double distanceMeters, double frequencyHz) {
         double c = Constants.SPEED_OF_LIGHT;

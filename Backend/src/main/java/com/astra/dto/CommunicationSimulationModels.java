@@ -6,6 +6,20 @@ import java.time.Instant;
 
 public class CommunicationSimulationModels {
 
+    public record ContactWindow(
+        Long satelliteId, 
+        Long groundStationId, 
+        Instant startTime, 
+        Instant endTime
+        ) {}
+
+    public record ActiveCommunication(
+        Long satelliteId, 
+        Long groundStationId, 
+        double elevationDeg, 
+        double distanceKm
+        ) {}
+
     public record LinkBudgetDto(
             double frequencyHz,
             double txPowerDbm,

@@ -2,6 +2,10 @@ package com.astra.controller;
 
 import com.astra.model.GroundStation;
 import com.astra.service.GroundStationService;
+import com.astra.service.GroundStationContactService;
+import com.astra.dto.CommunicationSimulationModels.ActiveCommunication;
+import com.astra.dto.CommunicationSimulationModels.ContactWindow;
+
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -12,6 +16,8 @@ import java.util.List;
 public class GroundStationController {
 
     private final GroundStationService groundStationService;
+    private final GroundStationContactService contactService;
+    private final CommunicationSimulationService commService;
 
     public GroundStationController(GroundStationService groundStationService) {
         this.groundStationService = groundStationService;
@@ -31,6 +37,11 @@ public class GroundStationController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
+    @GetMapping("/{id}/active-communications")
+        public ResponseEntity<List<ActiveCommunication>> getActiveCommunications(@PathVariable Long id) {
+            return ResponseEntity.ok(contactService.getActiveCommunications(id));
+        }
+
     @PostMapping
     public ResponseEntity<GroundStation> createGroundStation(
             @RequestBody GroundStation groundStation) {
@@ -40,6 +51,22 @@ public class GroundStationController {
 
         return ResponseEntity.ok(createdGroundStation);
     }
+
+    @PostMapping("/{id}/upcoming-windows")
+        public ResponseEntity<List<ContactWindow>> getUpcomingWindows(
+                @PathVariable Long id,
+                @RequestBody CommunicationSimulationRequest request) {
+            // Override request ground station with the one from path variable
+            return groundStationService.getGroundStationById(id)
+                .map(station -> {
+                    var updatedRequest = new CommunicationSimulationRequest(
+                        request.tleLine1(), request.tleLine2(), station, 
+                        request.linkBudget(), request.durationSeconds(), request.stepSeconds()
+                    );
+                    return ResponseEntity.ok(commService.calculateUpcomingWindows(updatedRequest));
+                })
+                .orElse(ResponseEntity.notFound().build());
+        }
 
     @PutMapping("/{id}")
     public ResponseEntity<GroundStation> updateGroundStation(
