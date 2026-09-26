@@ -19,7 +19,7 @@ public class CorsConfig {
     public CorsFilter corsFilter() {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowCredentials(true);
-        config.setAllowedOriginPatterns(List.of("http://localhost:5173", "http://127.0.0.1:5173"));
+        config.setAllowedOriginPatterns(List.of("http://localhost:5173", "http://127.0.0.1:5173", "http://192.168.1.155:4001", "http://192.168.1.155:4002", "http://192.168.1.155:4003", "https://astra.brandonpyle.com", "http://localhost:8080", "http://localhost:4001", "http://localhost:4002", "http://localhost:4003"));
         config.setAllowedHeaders(Collections.singletonList("*"));
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
 

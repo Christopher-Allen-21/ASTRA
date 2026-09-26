@@ -9,6 +9,8 @@ import { MdLocationPin } from "react-icons/md";
 import PauseButton from "./components/pause-button";
 
 function App() {
+  const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:4002";
+
   const [isPaused, setIsPaused] = useState(false);
   const [cesiumViewer, setCesiumViewer] = useState<any>(null);
   const [selectedFeature, setSelectedFeature] = useState<any>(null);
@@ -30,7 +32,7 @@ function App() {
 
   // Get satellite data from the API
   useEffect(() => {
-    fetch("http://localhost:8080/api/satellites")
+    fetch(apiUrl + "/api/satellites")
       .then((response) => response.json())
       .then((data) => {
         setSatelliteData(data);
@@ -45,7 +47,7 @@ function App() {
   
   // Get ground station data from the API
   useEffect(() => {
-    fetch("http://localhost:8080/api/ground-stations")
+    fetch(apiUrl + "/api/ground-stations")
       .then((response) => response.json())
       .then((data) => {
         setGroundStationData(data);
@@ -59,7 +61,7 @@ function App() {
   const toggleSolarPanels = async () => {
     console.log("Toggling solar panels...");
     
-    const response = await fetch(`http://localhost:8080/api/satellites/${satelliteData[0]?.id}/commands/toggle-solar-panels`, {
+    const response = await fetch(apiUrl + `/api/satellites/${satelliteData[0]?.id}/commands/toggle-solar-panels`, {
       method: "PUT",
       headers: {
         'content-type': 'application/json'
@@ -87,7 +89,7 @@ function App() {
       }
       console.log("Deploying payload...");
       
-      const response = await fetch(`http://localhost:8080/api/satellites/${satelliteData[0]?.id}/commands/deploy-payload`, {
+      const response = await fetch(apiUrl + `/api/satellites/${satelliteData[0]?.id}/commands/deploy-payload`, {
         method: "PUT",
         headers: {
           'content-type': 'application/json'
