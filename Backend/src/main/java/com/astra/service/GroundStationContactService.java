@@ -25,6 +25,8 @@ public class GroundStationContactService {
 
     public void evaluateContact(GroundStation station, Satellite satellite, double minElevationDeg) {
         Frame earthFrame = FramesFactory.getITRF(IERSConventions.IERS_2010, true);
+        OneAxisEllipsoid earth = ReferenceEllipsoid.getWgs84(earthFrame);
+
         GeodeticPoint stationPoint = new GeodeticPoint(
             Math.toRadians(station.getLatitude()),
             Math.toRadians(station.getLongitude()),
@@ -54,12 +56,12 @@ public class GroundStationContactService {
             activeContacts.get(station.getId()).remove(satellite.getId());
         }
 
-        public List<ActiveCommunication> getActiveCommunications(Long stationId) {
-            if (!activeContacts.containsKey(stationId)) {
-                return List.of();
-            } else {
-                return List.copyOf(activeContacts.get(stationId).values());
-            }
+    }
+
+    public List<ActiveCommunication> getActiveCommunications(Long stationId) {
+        if (!activeContacts.containsKey(stationId)) {
+            return List.of();
         }
+        return List.copyOf(activeContacts.get(stationId).values());
     }
 }

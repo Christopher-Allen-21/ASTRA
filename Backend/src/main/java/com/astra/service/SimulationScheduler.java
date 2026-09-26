@@ -1,6 +1,7 @@
 package com.astra.service;
 
 import com.astra.model.Satellite;
+import com.astra.model.GroundStation;
 import com.astra.repository.SatelliteRepository;
 
 import org.springframework.scheduling.annotation.Scheduled;

@@ -3,8 +3,10 @@ package com.astra.controller;
 import com.astra.model.GroundStation;
 import com.astra.service.GroundStationService;
 import com.astra.service.GroundStationContactService;
+import com.astra.service.CommunicationSimulationService;
 import com.astra.dto.CommunicationSimulationModels.ActiveCommunication;
 import com.astra.dto.CommunicationSimulationModels.ContactWindow;
+import com.astra.dto.CommunicationSimulationModels.CommunicationSimulationRequest;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -19,8 +21,10 @@ public class GroundStationController {
     private final GroundStationContactService contactService;
     private final CommunicationSimulationService commService;
 
-    public GroundStationController(GroundStationService groundStationService) {
+    public GroundStationController(GroundStationService groundStationService, GroundStationContactService contactService, CommunicationSimulationService commService) {
         this.groundStationService = groundStationService;
+        this.contactService = contactService;
+        this.commService = commService;
     }
 
     @GetMapping
@@ -46,8 +50,7 @@ public class GroundStationController {
     public ResponseEntity<GroundStation> createGroundStation(
             @RequestBody GroundStation groundStation) {
 
-        GroundStation createdGroundStation =
-                groundStationService.createGroundStation(groundStation);
+        GroundStation createdGroundStation = groundStationService.createGroundStation(groundStation);
 
         return ResponseEntity.ok(createdGroundStation);
     }
