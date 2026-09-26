@@ -80,10 +80,15 @@ jobs:
     # needs: [frontend-tests, backend-tests]
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
+
+      - name: Create .env file
+        run: echo "DB_PASSWORD=${{ secrets.DB_PASSWORD }}" > .env
 
       - name: Deploy with Docker Compose
         run: |
           cd /home/brandon/containers/ASTRA
           git pull
+          docker compose pull
           docker compose up --build -d
+          docker image prune -f
