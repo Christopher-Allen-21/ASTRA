@@ -1,0 +1,46 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: postgres_db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: secretpassword
+      POSTGRES_DB: appdb
+    ports:
+      - "4003:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  backend:
+    build: 
+      context: ./backend
+    container_name: springboot_backend
+    ports:
+      - "4002:8080"
+    environment:
+      # - SPRING_DATASOURCE_URL=jdbc:postgresql://db:4003/appdb
+      # - SPRING_DATASOURCE_USERNAME=postgres
+      # - SPRING_DATASOURCE_PASSWORD=e0oOUIl1BUgrWi-P8QlX!E:BCwm>
+      # - SPRING_JPA_HIBERNATE_DDL_AUTO=update
+      - DB_URL=jdbc:postgresql://db:4003/appdb
+      - DB_USERNAME=postgres
+      - DB_PASSWORD=e0oOUIl1BUgrWi-P8QlX!E:BCwm>
+    depends_on:
+      - db
+    restart: unless-stopped
+
+  frontend:
+    build: 
+      context: ./frontend
+    container_name: react_vite_frontend
+    ports:
+      - "4001:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  pgdata:
