@@ -14,20 +14,17 @@ function App() {
   const [isPaused, setIsPaused] = useState(false);
   const [cesiumViewer, setCesiumViewer] = useState<any>(null);
   const [selectedFeature, setSelectedFeature] = useState<any>(null);
+  
   const [satelliteData, setSatelliteData] = useState<any[]>([]);
+  const [selectedSatelliteId, setSelectedSatelliteId] = useState<any>(null);
+
   const [groundStationData, setGroundStationData] = useState<any[]>([]);
+
   const [solarPanelDeployed, setSolarPanelDeployed] = useState(false);
   const [payloadSecured, setPayloadSecured] = useState(true);
 
   const popupRef = useRef<HTMLDivElement | null>(null);
 
-  // const satellitePos = satelliteData?.[0]
-  //   ? Cartesian3.fromDegrees(satelliteData[0].longitude, satelliteData[0].latitude, satelliteData[0].altitude)
-  //   : Cartesian3.fromDegrees(0, 0, 0);
-
-  // const johnsonSpaceCenterPos = johnsonSpaceCenterData?.[0]
-  //   ? Cartesian3.fromDegrees(johnsonSpaceCenterData[0].longitude, johnsonSpaceCenterData[0].latitude, johnsonSpaceCenterData[0].altitude)
-  //   : Cartesian3.fromDegrees(0, 0, 0);
   const JSCPin = `data:image/svg+xml,${encodeURIComponent(renderToStaticMarkup(<MdLocationPin color="#00c950" />))}`;
 
   // Get satellite data from the API
@@ -36,8 +33,13 @@ function App() {
       .then((response) => response.json())
       .then((data) => {
         setSatelliteData(data);
-        setSolarPanelDeployed(data[0].solarPanelsDeployed); 
-        setPayloadSecured(data[0].payloadSecured);
+
+        if (data.length > 0) {
+          setSelectedSatelliteId(data[0].id);
+          setSolarPanelDeployed(data[0].solarPanelsDeployed); 
+          setPayloadSecured(data[0].payloadSecured);
+        }
+
         console.log(data);
       })
       .catch((error) => {
@@ -152,7 +154,7 @@ function App() {
       cesiumViewer.selectedEntityChanged.removeEventListener(onSelectedEntityChanged);
       cesiumViewer.scene.preRender.removeEventListener(onPreRender);
     };
-  }, [cesiumViewer]); // This ensures the effect runs the moment cesiumViewer is populated
+  }, [cesiumViewer]);
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-black text-slate-200 font-sans">
@@ -239,61 +241,90 @@ function App() {
         <div className="flex items-center gap-4 text-sm font-bold tracking-widest">
           <span className="text-blue-400">ASTRA MISSION CONTROL</span>
         </div>
-        <div className="flex items-center gap-6">
-          <span className="font-bold text-slate-300 px-3 py-1 bg-slate-800 rounded-full border border-slate-600 cursor-pointer hover:bg-slate-700">SCENARIO: LEO-01</span>
-          <PauseButton isPaused={isPaused} onToggle={(next) => setIsPaused(next)} className="px-3 py-1 rounded-full border bg-slate-800 border-slate-600 hover:bg-slate-700" />
-        </div>
+        
+        {/* COMMAND & CONTROL PANEL */}
+          <div className="flex items-center gap-4">
+            <button onClick={toggleSolarPanels} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">TOGGLE SOLAR PANELS</button>
+            <button onClick={deployPayload} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">DEPLOY PAYLOAD</button>
+            <button className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">IMPLEMENT BURN</button>
+            <button className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">DIVERT POWER</button>
+            <button className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">DIVERT POWER</button>
+            <PauseButton isPaused={isPaused} onToggle={(next) => setIsPaused(next)} className="px-3 py-1 rounded-full border bg-slate-800 border-slate-600 hover:bg-slate-700" />
+          </div>
       </div>
 
       {/* TELEMETRY DASHBOARD */}
-      <div className="absolute top-20 left-4 bottom-24 w-80 z-10 bg-slate-900/80 backdrop-blur-md border border-slate-700 rounded-lg p-5 shadow-lg flex flex-col gap-6 pointer-events-none">
+      <div className="absolute top-20 left-4 bottom-10 w-100 z-10 bg-slate-900/80 backdrop-blur-md border border-slate-700 rounded-lg p-5 shadow-lg flex flex-col gap-6">
         
         {/* COMMUNICATION STATUS SECTION */}
         <div>
           <h2 className="text-xs font-bold tracking-widest text-slate-400 border-b border-slate-700 pb-2 mb-3">COMMUNICATION STATUS</h2>
-          <div className="flex flex-col gap-3">
-            {/* Comms Status Indicator */}
-            <div className="flex items-center justify-center gap-2 border border-green-500/50 bg-green-500/10 px-4 py-2 rounded-full w-full">
-              <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></div>
-              <span className="text-green-400 font-mono text-sm font-bold">IN CONTACT</span>
+          <div className="grid grid-cols-2 gap-8">
+            {/* COLUMN 1: Ground Stations */}
+            <div className="flex flex-col gap-4">
+              {groundStationData.map((data, index) => (
+                <button key={`gs-${index}`} className="w-full px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">{data.name}</button>
+              ))}
             </div>
-            {/* Time Until Next Contact / Time Until Contact is Lost */}
-            <div className="flex justify-between items-center text-sm mt-1">
-              <span className="text-slate-400">Time until next contact:</span>
-              <span className="font-mono">5 min</span>
+
+            {/* COLUMN 2: Satellites */}
+            <div className="flex flex-col gap-4">
+              {satelliteData.map((data, index) => {
+                const isActive  = selectedSatelliteId === data.id;
+
+                return (
+                  <button
+                    onClick={() => setSelectedSatelliteId(data.id)}
+                    key={`sat-${index}`}
+                    className={`w-full px-4 py-2 border cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center ${
+                      isActive 
+                        ? "bg-blue-900/50 border-blue-400 text-blue-200"
+                        : "bg-slate-800 border-slate-600 hover:bg-slate-700"
+                    }`}
+                    >
+                      {data.name}
+                    </button>
+                )
+              })}
             </div>
           </div>
         </div>
 
         {/* LIVE TELEMETRY SECTION */}
-        <div>
+        <div className="pointer-events-none">
           <h2 className="text-xs font-bold tracking-widest text-slate-400 border-b border-slate-700 pb-2 mb-3">LIVE TELEMETRY</h2>
-            {satelliteData.map((data) => {
+            {(() => {
+              const activeData = satelliteData.find(s => s.id === selectedSatelliteId);
+
+              if (!activeData) {
+                return <div className="text-xs text-slate-500 italic mt-4">No satellite selected...</div>;
+              }
+
               return (
                 <div className="flex flex-col gap-2 font-mono text-sm">
                   <div className="flex justify-between">
                     <span className="text-slate-400">VELOCITY:</span>
-                    <span>{data.velocity.toFixed(2)} km/s</span>
+                    <span>{activeData.velocity.toFixed(2)} km/s</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-400">ALTITUDE:</span>
-                    <span>{data.altitude.toFixed(2)} km</span>
+                    <span>{activeData.altitude.toFixed(2)} km</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-400">LATITUDE:</span>
-                    <span>{data.latitude.toFixed(4)}°</span>
+                    <span>{activeData.latitude.toFixed(4)}°</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-400">LONGITUDE:</span>
-                    <span>{data.longitude.toFixed(4)}°</span>
+                    <span>{activeData.longitude.toFixed(4)}°</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-400">TEMPERATURE:</span>
-                    <span className="text-green-400">{data.temperature} °C</span>
+                    <span className="text-green-400">{activeData.temperature} °C</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-400">BATTERY:</span>
-                    <span>{data.batteryLevel}%</span>
+                    <span>{activeData.batteryLevel}%</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-400">FUEL:</span>
@@ -304,11 +335,11 @@ function App() {
                   </div>
                 </div>
               );
-            })}
+            })()}
         </div>
 
         {/* DIAGNOSTICS SECTION */}
-        <div>
+        <div className="pointer-events-none">
           <h2 className="text-xs font-bold tracking-widest text-slate-400 border-b border-slate-700 pb-2 mb-3">DIAGNOSTICS</h2>
           <ul className="flex flex-col gap-2 font-mono text-xs text-slate-300">
             <li>&gt; Solar Array: <span className={solarPanelDeployed ? "text-green-400" : "text-yellow-400"}>{solarPanelDeployed ? "DEPLOYED" : "RETRACTED"}</span></li>
@@ -318,18 +349,6 @@ function App() {
         </div>
 
       </div>
-
-      {/* COMMAND & CONTROL PANEL */}
-      <div className="absolute bottom-4 left-4 right-4 h-16 z-10 bg-slate-900/80 backdrop-blur-md border border-slate-700 rounded-lg px-6 flex justify-between items-center shadow-lg">
-        <div className="flex items-center gap-4">
-          <h2 className="text-xs font-bold tracking-widest text-slate-400 pt-1 pr-2">COMMAND PANEL</h2>
-          <button onClick={toggleSolarPanels} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">TOGGLE SOLAR PANELS</button>
-          <button onClick={deployPayload} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">DEPLOY PAYLOAD</button>
-          <button className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">IMPLEMENT BURN</button>
-          <button className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider ">DIVERT POWER</button>
-        </div>
-      </div>
-
     </div>
   );
 }
