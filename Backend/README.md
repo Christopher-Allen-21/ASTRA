@@ -18,7 +18,7 @@
 ./mvnw clean compile  
 ```
 
-- Navigate to ./ASTRA/Backend/demo
+- Navigate to ./ASTRA/Backend
 
     - Mac: 
         ```bash 
