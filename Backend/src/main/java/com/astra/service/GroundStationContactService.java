@@ -103,8 +103,10 @@ public class GroundStationContactService {
 
             if (propagator == null || currentDate == null) continue;
 
-            AbsoluteDate searchDate = currentDate;
+            double secondsFromEpoch = currentDate.durationFrom(AbsoluteDate.J2000_EPOCH);
+            AbsoluteDate searchDate = currentDate.shiftedBy(-(secondsFromEpoch % 60));
             AbsoluteDate endDate = currentDate.shiftedBy(24 * 3600.0);
+
             double stepSeconds = 60.0;
 
             Instant windowStart = null;
@@ -122,10 +124,39 @@ public class GroundStationContactService {
 
                 if (elevationDeg >= 5.0) {
                     if (windowStart == null) {
-                        windowStart = searchDate.toDate(TimeScalesFactory.getUTC()).toInstant();
+                        AbsoluteDate refineStart = searchDate;
+                        
+                        while (true) {
+                            refineStart = refineStart.shiftedBy(-1.0);
+                            SpacecraftState refState = propagator.propagate(refineStart);
+
+                            double refElevation = Math.toDegrees(stationFrame.getElevation(refState.getPVCoordinates().getPosition(), refState.getFrame(), refineStart));
+
+                            if (refElevation < 5.0) {
+                                windowStart = refineStart.shiftedBy(1.0).toDate(TimeScalesFactory.getUTC()).toInstant();
+                                break;
+                            }
+
+                            if (refineStart.durationFrom(currentDate) < -3600) {
+                                windowStart = refineStart.toDate(TimeScalesFactory.getUTC()).toInstant();
+                                break;
+                            }
+                        }
                     }
                 } else if (windowStart != null) {
-                    windowEnd = searchDate.toDate(TimeScalesFactory.getUTC()).toInstant();
+                    AbsoluteDate refineEnd = searchDate;
+
+                    while (true) {
+                        refineEnd = refineEnd.shiftedBy(-1.0);
+                        SpacecraftState refState = propagator.propagate(refineEnd);
+
+                        double refElevation = Math.toDegrees(stationFrame.getElevation(refState.getPVCoordinates().getPosition(), refState.getFrame(), refineEnd));
+
+                        if (refElevation >= 5.0) {
+                            windowEnd = refineEnd.toDate(TimeScalesFactory.getUTC()).toInstant();
+                            break;
+                        }
+                    }
                     break;
                 }
 
