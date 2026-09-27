@@ -65,6 +65,7 @@ public class CommunicationSimulationModels {
             double rssiDbm,
             double snrDb,
             double psrPercentage,
-            boolean isVisible
+            boolean isVisible,
+            double temperature // equilibrium temperature in degrees Celsius
     ) {}
 }

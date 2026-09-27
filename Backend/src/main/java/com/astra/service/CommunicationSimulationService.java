@@ -117,7 +117,8 @@ public class CommunicationSimulationService {
                     rssi,
                     snr,
                     psr * 100.0, // Convert to percentage
-                    isVisible
+                    isVisible,
+                    SpacecraftTemperature.celsius(state)
             ));
         }
         return telemetrySeries;
