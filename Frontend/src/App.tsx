@@ -21,7 +21,7 @@ function App() {
   const [groundStationData, setGroundStationData] = useState<any[]>([]);
 
   const [solarPanelDeployed, setSolarPanelDeployed] = useState(false);
-  const [payloadSecured, setPayloadSecured] = useState(true);
+  const [payloadDeployed, setPayloadDeployed] = useState(true);
 
   const popupRef = useRef<HTMLDivElement | null>(null);
 
@@ -37,7 +37,7 @@ function App() {
         if (data.length > 0) {
           setSelectedSatelliteId(data[0].id);
           setSolarPanelDeployed(data[0].solarPanelsDeployed); 
-          setPayloadSecured(data[0].payloadSecured);
+          setPayloadDeployed(data[0].payloadDeployed);
         }
 
         console.log(data);
@@ -84,12 +84,12 @@ function App() {
 
   };
 
-    const deployPayload = async () => {
-      if (!payloadSecured) {
-        console.warn("Payload is already deployed.");
+    const releasePayload = async () => {
+      if (payloadDeployed) {
+        console.warn("Payload has already been released.");
         return;
       }
-      console.log("Deploying payload...");
+      console.log("Releasing payload...");
       
       const response = await fetch(apiUrl + `/api/satellites/${satelliteData[0]?.id}/commands/deploy-payload`, {
         method: "PUT",
@@ -99,11 +99,11 @@ function App() {
       });
       
       if (!response.ok) {
-        console.error("Failed to deploy payload:", response.statusText);
+        console.error("Failed to release payload:", response.statusText);
       } else {
         const data = await response.json();
-        console.log("Payload deployed successfully.", data);
-        setPayloadSecured(false);
+        console.log("Payload released successfully.", data);
+        setPayloadDeployed(true);
       }
   };
 
@@ -245,7 +245,7 @@ function App() {
         {/* COMMAND & CONTROL PANEL */}
           <div className="flex items-center gap-4">
             <button onClick={toggleSolarPanels} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">TOGGLE SOLAR PANELS</button>
-            <button onClick={deployPayload} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">DEPLOY PAYLOAD</button>
+            <button onClick={releasePayload} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">RELEASE PAYLOAD</button>
             <button className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">IMPLEMENT BURN</button>
             <button className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">DIVERT POWER</button>
             <button className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">DIVERT POWER</button>
@@ -343,7 +343,7 @@ function App() {
           <h2 className="text-xs font-bold tracking-widest text-slate-400 border-b border-slate-700 pb-2 mb-3">DIAGNOSTICS</h2>
           <ul className="flex flex-col gap-2 font-mono text-xs text-slate-300">
             <li>&gt; Solar Array: <span className={solarPanelDeployed ? "text-green-400" : "text-yellow-400"}>{solarPanelDeployed ? "DEPLOYED" : "RETRACTED"}</span></li>
-            <li>&gt; Payload: <span className={payloadSecured ? "text-green-400" : "text-yellow-400"}>{payloadSecured ? "SECURED" : "DEPLOYED"}</span></li>
+            <li>&gt; Payload: <span className={payloadDeployed ? "text-green-400" : "text-yellow-400"}>{payloadDeployed ? "RELEASED" : "SECURED."}</span></li>
             <li>&gt; Power Gen: <span className="text-green-400">OPTIMAL</span></li>
           </ul>
         </div>
