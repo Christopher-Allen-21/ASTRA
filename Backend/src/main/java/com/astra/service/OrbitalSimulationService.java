@@ -124,6 +124,7 @@ public class OrbitalSimulationService {
         satellite.setVelocity(velocity.getNorm());
 
         updateGeodeticPosition(satellite, state, date);
+        satellite.setTemperature(SpacecraftTemperature.celsius(state));
 
         System.out.println("\nUpdated satellite state for: " + satellite.getName());
         System.out.println("Latitude: " + satellite.getLatitude() + "°");
