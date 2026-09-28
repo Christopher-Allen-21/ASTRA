@@ -6,7 +6,7 @@ services:
     container_name: postgres_db
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${DB_PASSWORD} # Changed to variable
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
       POSTGRES_DB: appdb
     ports:
       - "4003:5432"
@@ -23,7 +23,7 @@ services:
     environment:
       - DB_URL=jdbc:postgresql://db:5432/appdb
       - DB_USERNAME=postgres
-      - DB_PASSWORD=${DB_PASSWORD} # Changed to variable
+      - DB_PASSWORD=${DB_PASSWORD}
     depends_on:
       - db
     restart: unless-stopped
