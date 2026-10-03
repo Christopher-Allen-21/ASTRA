@@ -3,49 +3,104 @@ package com.astra.service;
 import com.astra.model.Satellite;
 import com.astra.model.GroundStation;
 import com.astra.repository.SatelliteRepository;
+import org.springframework.context.event.EventListener;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+
+import org.orekit.propagation.Propagator;
+import org.orekit.frames.Frame;
+import org.orekit.frames.FramesFactory;
+import org.orekit.orbits.KeplerianOrbit;
+import org.orekit.orbits.PositionAngleType;
+import org.orekit.propagation.Propagator;
+import org.orekit.propagation.analytical.KeplerianPropagator;
+import org.orekit.time.AbsoluteDate;
+import org.orekit.time.TimeScalesFactory;
+import org.orekit.utils.Constants;
 
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.List;
 
 @Service
 public class SimulationScheduler {
 
-    private final SatelliteRepository satelliteRepository;
     private final OrbitalSimulationService orbitalSimulationService;
+    private final SatelliteRepository satelliteRepository;
     private final GroundStationService groundStationService;
-    private final GroundStationContactService contactService;
+    private final PassPredictionService passPredictionService;
+
+    private Propagator buildTemporaryPropagator(Satellite satellite) {
+        Frame inertialFrame = FramesFactory.getEME2000();
+        AbsoluteDate initialDate = new AbsoluteDate(Instant.now().toString(), TimeScalesFactory.getUTC());
+
+        KeplerianOrbit orbit = new KeplerianOrbit(
+                satellite.getSemiMajorAxis(),
+                satellite.getEccentricity(),
+                Math.toRadians(satellite.getInclination()),
+                Math.toRadians(satellite.getArgumentOfPerigee()),
+                Math.toRadians(satellite.getRaan()),
+                Math.toRadians(satellite.getMeanAnomaly()),
+                PositionAngleType.MEAN,
+                inertialFrame,
+                initialDate,
+                Constants.WGS84_EARTH_MU
+        );
+
+        return new KeplerianPropagator(orbit);
+    }
 
     public SimulationScheduler(
             SatelliteRepository satelliteRepository,
             OrbitalSimulationService orbitalSimulationService,
             GroundStationService groundStationService,
-            GroundStationContactService contactService
+            PassPredictionService passPredictionService
     ) {
         this.satelliteRepository = satelliteRepository;
         this.orbitalSimulationService = orbitalSimulationService;
         this.groundStationService = groundStationService;
-        this.contactService = contactService;
+        this.passPredictionService = passPredictionService;
     }
 
-    @Scheduled(fixedRate = 1000)
-    public void updateSatellites() {
+
+    @Scheduled(cron = "0 0 0 * * *") // Runs daily at midnight
+    @EventListener(ApplicationReadyEvent.class) // Runs at application startup
+    public void generateDailyPassPredictions() {
+        System.out.println("Starting daily orbit pass predictions");
 
         List<Satellite> satellites = satelliteRepository.findAll();
         List<GroundStation> stations = groundStationService.getAllGroundStations();
 
+        passPredictionService.deletePastWindows();
+
+        for (Satellite satellite : satellites) {
+            try {
+                Propagator propagator = buildTemporaryPropagator(satellite);
+
+                for (GroundStation station : stations) {
+                    passPredictionService.calculateAndSavePasses(propagator, satellite, station, 24);
+                }
+            } catch (Exception e) {
+                System.err.println("Failed to predict passes for satellite " + satellite.getId() + " (" + satellite.getName() + "): " + e.getMessage());
+            }
+        }
+
+        System.out.println("Daily orbit pass predictions completed");
+    }
+
+    @Scheduled(fixedRate = 1000) // Runs once a second
+    public void updateSatellites() {
+
+        List<Satellite> satellites = satelliteRepository.findAll();
+
         for (Satellite satellite : satellites) {
 
             try {
-                Satellite updatedSat = orbitalSimulationService.propagateSatellite(satellite.getId(), 1.0);
-
-                for (GroundStation station : stations) {
-                    contactService.evaluateContact(station, updatedSat, 5.0);
-                }
+                orbitalSimulationService.propagateSatellite(satellite.getId(), 1.0);
             } 
             catch (Exception e) {
-                System.err.println("Failed to propagate satellite " + satellite.getId() + ": " + e.getMessage());
+                System.err.println("Failed to propagate satellite " + satellite.getId() + " (" + satellite.getName() + "): " + e.getMessage());
             }
         }
     }

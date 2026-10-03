@@ -2,11 +2,6 @@ package com.astra.controller;
 
 import com.astra.model.GroundStation;
 import com.astra.service.GroundStationService;
-import com.astra.service.GroundStationContactService;
-import com.astra.service.CommunicationSimulationService;
-import com.astra.dto.CommunicationSimulationModels.ActiveCommunication;
-import com.astra.dto.CommunicationSimulationModels.ContactWindow;
-import com.astra.dto.CommunicationSimulationModels.CommunicationSimulationRequest;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -18,13 +13,9 @@ import java.util.List;
 public class GroundStationController {
 
     private final GroundStationService groundStationService;
-    private final GroundStationContactService contactService;
-    private final CommunicationSimulationService commService;
 
-    public GroundStationController(GroundStationService groundStationService, GroundStationContactService contactService, CommunicationSimulationService commService) {
+    public GroundStationController(GroundStationService groundStationService) {
         this.groundStationService = groundStationService;
-        this.contactService = contactService;
-        this.commService = commService;
     }
 
     @GetMapping
@@ -41,11 +32,6 @@ public class GroundStationController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
-    @GetMapping("/{id}/active-communications")
-        public ResponseEntity<List<ActiveCommunication>> getActiveCommunications(@PathVariable Long id) {
-            return ResponseEntity.ok(contactService.getActiveCommunications(id));
-        }
-
     @PostMapping
     public ResponseEntity<GroundStation> createGroundStation(
             @RequestBody GroundStation groundStation) {
@@ -53,14 +39,6 @@ public class GroundStationController {
         GroundStation createdGroundStation = groundStationService.createGroundStation(groundStation);
 
         return ResponseEntity.ok(createdGroundStation);
-    }
-
-
-    @GetMapping("/{id}/upcoming-windows")
-    public ResponseEntity<List<ContactWindow>> getUpcomingWindows(@PathVariable Long id) {
-        return groundStationService.getGroundStationById(id)
-                .map(station -> ResponseEntity.ok(contactService.getNextContactWindows(station)))
-                .orElse(ResponseEntity.notFound().build());
     }
 
     @PutMapping("/{id}")

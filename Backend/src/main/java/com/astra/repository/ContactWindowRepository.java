@@ -1,0 +1,23 @@
+package com.astra.repository;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+
+import com.astra.model.ContactWindow;
+import java.time.Instant;
+import java.util.Optional;
+
+@Repository
+public interface ContactWindowRepository extends JpaRepository<ContactWindow, Long> {
+    void deleteByLosTimeBefore(java.time.Instant instant);
+
+    @Query("SELECT cw FROM ContactWindow cw WHERE cw.satellite.id = :satelliteId " +
+           "AND cw.groundStation.id = :groundStationId " +
+           "AND :currentTime BETWEEN cw.aosTime AND cw.losTime")
+    Optional<ContactWindow> findCurrentContactWindow(
+            @Param("satelliteId") Long satelliteId, 
+            @Param("groundStationId") Long groundStationId, 
+            @Param("currentTime") Instant currentTime);
+}
