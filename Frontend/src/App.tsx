@@ -468,7 +468,7 @@ function App() {
         <div className="pointer-events-none">
           <h2 className="text-xs font-bold tracking-widest text-slate-400 border-b border-slate-700 pb-2 mb-3">DIAGNOSTICS</h2>
           <ul className="flex flex-col gap-2 font-mono text-xs text-slate-300">
-            <li>&gt; Solar Array: <span className={solarPanelsDeployed ? "text-green-400" : "text-yellow-400"}>{solarPanelsDeployed ? "DEPLOYED" : "RETRACTED"}</span></li>
+            <li>&gt; Solar Array: <span id="solar-panel-status" className={solarPanelsDeployed ? "text-green-400" : "text-yellow-400"}>{solarPanelsDeployed ? "DEPLOYED" : "RETRACTED"}</span></li>
             <li>&gt; Payload: <span className={payloadDeployed ? "text-green-400" : "text-yellow-400"}>{payloadDeployed ? "RELEASED" : "SECURED"}</span></li>
           </ul>
         </div>
