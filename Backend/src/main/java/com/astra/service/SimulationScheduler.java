@@ -6,7 +6,6 @@ import com.astra.repository.SatelliteRepository;
 import org.springframework.context.event.EventListener;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 
-import org.orekit.propagation.Propagator;
 import org.orekit.frames.Frame;
 import org.orekit.frames.FramesFactory;
 import org.orekit.orbits.KeplerianOrbit;
@@ -22,6 +21,8 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.ArrayList;
+import com.astra.dto.OrbitalTelemetry;
 
 @Service
 public class SimulationScheduler {
@@ -50,17 +51,20 @@ public class SimulationScheduler {
 
         return new KeplerianPropagator(orbit);
     }
+    private final TelemetryWebSocketHandler telemetry;
 
     public SimulationScheduler(
             SatelliteRepository satelliteRepository,
             OrbitalSimulationService orbitalSimulationService,
             GroundStationService groundStationService,
-            PassPredictionService passPredictionService
+            PassPredictionService passPredictionService,
+            TelemetryWebSocketHandler telemetry
     ) {
         this.satelliteRepository = satelliteRepository;
         this.orbitalSimulationService = orbitalSimulationService;
         this.groundStationService = groundStationService;
         this.passPredictionService = passPredictionService;
+        this.telemetry = telemetry;
     }
 
 
@@ -93,15 +97,18 @@ public class SimulationScheduler {
     public void updateSatellites() {
 
         List<Satellite> satellites = satelliteRepository.findAll();
+        List<OrbitalTelemetry> updates = new ArrayList<>();
 
         for (Satellite satellite : satellites) {
 
             try {
-                orbitalSimulationService.propagateSatellite(satellite.getId(), 1.0);
+                Satellite updatedSat = orbitalSimulationService.propagateSatellite(satellite.getId(), 1.0);
+                updates.add(OrbitalTelemetry.from(updatedSat));
             } 
             catch (Exception e) {
                 System.err.println("Failed to propagate satellite " + satellite.getId() + " (" + satellite.getName() + "): " + e.getMessage());
             }
         }
+        telemetry.publish(updates);
     }
 }
