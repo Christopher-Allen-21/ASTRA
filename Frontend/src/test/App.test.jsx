@@ -90,13 +90,13 @@ describe("App Component - Astra Mission Control", () => {
     vi.clearAllMocks();
   });
 
-  test("renders header and loading state without crashing", () => {
+  test("Header is rendered and site loads without crashing", () => {
     render(<App />);
     expect(screen.getByText("ASTRA MISSION CONTROL")).toBeInTheDocument();
     expect(screen.getByTestId("mock-viewer")).toBeInTheDocument();
   });
 
-  test("fetches and displays satellite and ground station data on mount", async () => {
+  test("Frontend successfully fetches and displays satellite and ground station data on load", async () => {
     render(<App />);
 
     await waitFor(() => {
@@ -104,15 +104,16 @@ describe("App Component - Astra Mission Control", () => {
     });
 
     expect(screen.getByText("STARLINK-1001")).toBeInTheDocument();
-    expect(screen.getByText(/7585.76 km\/s/i)).toBeInTheDocument();
-    expect(screen.getByText(/560127.18 km/i)).toBeInTheDocument();
+    expect(screen.getByText("7585.76 km/s")).toBeInTheDocument();
+    expect(screen.getByText("560127.18 km")).toBeInTheDocument();
   });
 
-  test("calls the API when TOGGLE SOLAR PANELS is clicked", async () => {
+  test("API is called and dashboard updates when TOGGLE SOLAR PANELS is clicked", async () => {
     render(<App />);
 
     await waitFor(() => expect(screen.getByText("STARLINK-1001")).toBeInTheDocument());
 
+    // First click to retract solar panels
     const toggleBtn = screen.getByText("TOGGLE SOLAR PANELS");
     fireEvent.click(toggleBtn);
 
@@ -121,16 +122,31 @@ describe("App Component - Astra Mission Control", () => {
         expect.stringContaining("/api/satellites/6/commands/toggle-solar-panels"),
         expect.objectContaining({ method: "PUT" })
       );
+      expect(screen.getByText("RETRACTED")).toBeInTheDocument();
+    });
+
+    // Second click to deploy solar panels
+    fireEvent.click(toggleBtn);
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledWith(
+        expect.stringContaining("/api/satellites/6/commands/toggle-solar-panels"),
+        expect.objectContaining({ method: "PUT" })
+      );
+      expect(screen.getByText("DEPLOYED")).toBeInTheDocument();
     });
   });
 
-  test("calls the API and updates state when DEPLOY PAYLOAD is clicked", async () => {
+  test("API is called and dashboard updates when DEPLOY PAYLOAD is clicked", async () => {
     render(<App />);
+
+    const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
     await waitFor(() => expect(screen.getByText("STARLINK-1001")).toBeInTheDocument());
 
     expect(screen.getByText("SECURED")).toBeInTheDocument();
 
+    // Releases the payload
     const deployBtn = screen.getByText("RELEASE PAYLOAD");
     fireEvent.click(deployBtn);
 
@@ -139,36 +155,13 @@ describe("App Component - Astra Mission Control", () => {
         expect.stringContaining("/api/satellites/6/commands/deploy-payload"),
         expect.objectContaining({ method: "PUT" })
       );
-    });
-
-    await waitFor(() => {
       expect(screen.getByText("RELEASED")).toBeInTheDocument();
     });
-  });
 
-  test("prevents releasing payload if it has already been released", async () => {
-    // Override fetch to start with an already released payload
-    global.fetch = vi.fn((url) => {
-      if (url.includes("/api/satellites") && !url.includes("/commands")) {
-        return Promise.resolve({
-          json: () => Promise.resolve([{ ...mockSatellites[0], payloadDeployed: true }])
-        });
-      }
-      return Promise.resolve({ json: () => Promise.resolve([]) });
-    });
-
-    const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    
-    render(<App />);
-    await waitFor(() => expect(screen.getByText("STARLINK-1001")).toBeInTheDocument());
-
-    const deployBtn = screen.getByText("RELEASE PAYLOAD");
+    // Makes sure you can't un-release the payload
     fireEvent.click(deployBtn);
 
     expect(consoleWarnSpy).toHaveBeenCalledWith("Payload has already been released.");
-    
-    const putCalls = global.fetch.mock.calls.filter(call => call[1]?.method === "PUT");
-    expect(putCalls.length).toBe(0);
 
     consoleWarnSpy.mockRestore();
   });

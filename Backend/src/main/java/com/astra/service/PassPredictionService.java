@@ -1,0 +1,171 @@
+package com.astra.service;
+
+import com.astra.model.ContactWindow;
+import com.astra.model.GroundStation;
+import com.astra.model.Satellite;
+import com.astra.repository.ContactWindowRepository;
+
+import lombok.RequiredArgsConstructor;
+
+import org.hipparchus.util.FastMath;
+import org.hipparchus.ode.events.Action;
+
+import org.orekit.propagation.events.EventDetector;
+import org.orekit.bodies.BodyShape;
+import org.orekit.bodies.GeodeticPoint;
+import org.orekit.bodies.OneAxisEllipsoid;
+import org.orekit.frames.Frame;
+import org.orekit.frames.FramesFactory;
+import org.orekit.frames.TopocentricFrame;
+import org.orekit.propagation.Propagator;
+import org.orekit.propagation.SpacecraftState;
+import org.orekit.propagation.events.ElevationDetector;
+import org.orekit.propagation.events.EventDetector;
+import org.orekit.propagation.events.handlers.EventHandler;
+import org.orekit.time.AbsoluteDate;
+import org.orekit.time.TimeScalesFactory;
+import org.orekit.utils.Constants;
+import org.orekit.utils.IERSConventions;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+
+@Service
+@RequiredArgsConstructor
+public class PassPredictionService {
+
+    private final ContactWindowRepository contactWindowRepository;
+    
+    // Configurable minimum elevation angle in degrees (e.g., 5.0 degrees above horizon)
+    private static final double MIN_ELEVATION_DEGREES = 5.0;
+
+    /**
+     * Calculates and saves future contact windows.
+     * @param propagator A pre-configured Propagator for the specific satellite
+     * @param satellite The Satellite entity
+     * @param groundStation The GroundStation entity
+     * @param durationHours How far into the future to predict
+     */
+    @Transactional
+    public void calculateAndSavePasses(Propagator propagator, Satellite satellite, GroundStation groundStation, int durationHours) {
+        
+        // Create Earth using WGS84 standard
+        Frame earthFrame = FramesFactory.getITRF(IERSConventions.IERS_2010, true);
+        BodyShape earth = new OneAxisEllipsoid(
+                Constants.WGS84_EARTH_EQUATORIAL_RADIUS,
+                Constants.WGS84_EARTH_FLATTENING,
+                earthFrame
+        );
+
+        // Create the Topocentric Frame representing your Ground Station
+        GeodeticPoint stationPoint = new GeodeticPoint(
+                FastMath.toRadians(groundStation.getLatitude()), 
+                FastMath.toRadians(groundStation.getLongitude()), 
+                groundStation.getAltitude()
+        );
+        TopocentricFrame stationFrame = new TopocentricFrame(earth, stationPoint, groundStation.getName());
+
+        // Set up the event handler to find AOS and LOS
+        PassHandler passHandler = new PassHandler(satellite, groundStation, stationFrame);
+
+        // Configure the Elevation Detector
+        ElevationDetector elevationDetector = new ElevationDetector(stationFrame)
+                .withConstantElevation(FastMath.toRadians(MIN_ELEVATION_DEGREES))
+                .withMaxCheck(60.0)  // Check roughly every 60 seconds
+                .withThreshold(0.001) // 1 millisecond precision for the actual crossing
+                .withHandler(passHandler);
+
+        // Attach the detector and run the propagation
+        propagator.addEventDetector(elevationDetector);
+        
+        AbsoluteDate startDate = propagator.getInitialState().getDate();
+        AbsoluteDate endDate = startDate.shiftedBy(durationHours * 3600.0);
+        
+        // Begin moving forward in time to simulate the satellite pass
+        propagator.propagate(endDate);
+
+        // Save all generated windows to the database
+        contactWindowRepository.saveAll(passHandler.getGeneratedWindows());
+    }
+
+    /**
+     * Function to delete all past contact windows from the database in order to save space
+     */
+    @Transactional
+    public void deletePastWindows() {
+        contactWindowRepository.deleteByLosTimeBefore(Instant.now());
+    }
+
+    public boolean isSatelliteVisible(Long satelliteId, Long groundStationId, Instant timeToCheck) {
+        return contactWindowRepository
+                .findCurrentContactWindow(satelliteId, groundStationId, timeToCheck)
+                .isPresent();
+    }
+
+    /**
+     * Custom EventHandler that pairs rising (AOS) and setting (LOS) events 
+     * to build ContactWindow objects.
+     */
+    private static class PassHandler implements EventHandler {
+
+        private final Satellite satellite;
+        private final GroundStation groundStation;
+        private final TopocentricFrame stationFrame;
+        private final List<ContactWindow> generatedWindows = new ArrayList<>();
+        
+        private AbsoluteDate aosDate = null;
+        private double maxElevationFound = 0.0;
+
+        public PassHandler(Satellite satellite, GroundStation groundStation, TopocentricFrame stationFrame) {
+            this.satellite = satellite;
+            this.groundStation = groundStation;
+            this.stationFrame = stationFrame;
+        }
+
+        @Override
+        public Action eventOccurred(SpacecraftState s, EventDetector detector, boolean increasing) {
+            if (increasing) {
+                // Satellite is rising above the minimum elevation threshold (AOS)
+                aosDate = s.getDate();
+                maxElevationFound = 0.0;
+            } else {
+                // Satellite is setting below the threshold (LOS)
+                if (aosDate != null) {
+                    AbsoluteDate losDate = s.getDate();
+                    
+                    ContactWindow window = ContactWindow.builder()
+                            .satellite(satellite)
+                            .groundStation(groundStation)
+                            .aosTime(toInstant(aosDate))
+                            .losTime(toInstant(losDate))
+                            .maxElevation(org.hipparchus.util.FastMath.toDegrees(maxElevationFound))
+                            .build();
+                            
+                    generatedWindows.add(window);
+                    aosDate = null; // Reset for the next pass
+                }
+            }
+            // Continue the simulation after processing the event
+            return Action.CONTINUE;
+        }
+        
+        @Override
+        public SpacecraftState resetState(EventDetector detector, SpacecraftState oldState) {
+            return oldState;
+        }
+
+        public List<ContactWindow> getGeneratedWindows() {
+            return generatedWindows;
+        }
+
+        private Instant toInstant(AbsoluteDate absoluteDate) {
+            return Instant.ofEpochMilli(
+                Math.round(absoluteDate.toDate(TimeScalesFactory.getUTC()).getTime())
+            );
+        }
+    }
+}

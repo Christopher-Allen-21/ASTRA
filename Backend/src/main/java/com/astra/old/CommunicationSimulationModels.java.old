@@ -48,6 +48,7 @@ public class CommunicationSimulationModels {
     }
 
     public record CommunicationSimulationRequest(
+            Long satelliteId,
             String tleLine1,
             String tleLine2,
             GroundStation groundStation,

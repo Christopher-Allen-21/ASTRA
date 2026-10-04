@@ -4,7 +4,6 @@ import com.astra.model.Satellite;
 import com.astra.model.OrbitAltitudeType;
 import com.astra.model.OrbitPathType;
 
-/** Immutable snapshot of all available satellite data. */
 public record OrbitalTelemetry(
     Long id,
     String name,
@@ -28,13 +27,25 @@ public record OrbitalTelemetry(
 
     public static OrbitalTelemetry from(Satellite satellite) {
         return new OrbitalTelemetry(
-                satellite.getId(), satellite.getName(), satellite.getMass(),
-                satellite.getOrbitAltitudeType(), satellite.getOrbitPathType(),
-                satellite.getSemiMajorAxis(), satellite.getEccentricity(),
-                satellite.getInclination(), satellite.getArgumentOfPerigee(),
-                satellite.getRaan(), satellite.getMeanAnomaly(),
-                satellite.getLatitude(), satellite.getLongitude(), satellite.getAltitude(),
-                satellite.getVelocity(), satellite.getTemperature(), satellite.getBatteryLevel(),
-                satellite.getPayloadDeployed(), satellite.getSolarPanelsDeployed());
+                satellite.getId(), 
+                satellite.getName(), 
+                satellite.getMass(),
+                satellite.getOrbitAltitudeType(), 
+                satellite.getOrbitPathType(),
+                satellite.getSemiMajorAxis(), 
+                satellite.getEccentricity(),
+                satellite.getInclination(), 
+                satellite.getArgumentOfPerigee(),
+                satellite.getRaan(), 
+                satellite.getMeanAnomaly(),
+                satellite.getLatitude(), 
+                satellite.getLongitude(), 
+                satellite.getAltitude(),
+                satellite.getVelocity(), 
+                satellite.getTemperature(), 
+                satellite.getBatteryLevel(),
+                satellite.getPayloadDeployed(), 
+                satellite.getSolarPanelsDeployed()
+            );
     }
 }
