@@ -24,7 +24,7 @@ class TelemetryWebSocketHandlerTest {
     }
 
     @Test
-    void broadcastsImmutableDynamicStateToAllClients() throws Exception {
+    void broadcastsImmutableFullSatelliteStateToAllClients() throws Exception {
         var mapper = JsonMapper.builder().build();
         var handler = new TelemetryWebSocketHandler(mapper);
         try {
@@ -35,6 +35,9 @@ class TelemetryWebSocketHandlerTest {
             var satellite = new Satellite();
             satellite.setId(7L);
             satellite.setLatitude(42.0);
+            satellite.setName("Test satellite");
+            satellite.setMass(100.0);
+            satellite.setSemiMajorAxis(6778137.0);
             satellite.setTemperature(18.5);
             var snapshot = OrbitalTelemetry.from(satellite);
             satellite.setLatitude(0.0);
@@ -48,7 +51,15 @@ class TelemetryWebSocketHandlerTest {
             assertEquals(7L, json.get("satellites").get(0).get("id").asLong());
             assertEquals(42.0, json.get("satellites").get(0).get("latitude").asDouble());
             assertEquals(18.5, json.get("satellites").get(0).get("temperature").asDouble());
-            assertFalse(json.get("satellites").get(0).has("semiMajorAxis"));
+            assertEquals("Test satellite", json.get("satellites").get(0).get("name").asText());
+            assertEquals(100.0, json.get("satellites").get(0).get("mass").asDouble());
+            assertEquals(6778137.0, json.get("satellites").get(0).get("semiMajorAxis").asDouble());
+            var fields = new java.util.HashSet<String>();
+            json.get("satellites").get(0).propertyNames().forEach(fields::add);
+            assertEquals(java.util.Set.of("id", "name", "mass", "orbitAltitudeType", "orbitPathType",
+                    "semiMajorAxis", "eccentricity", "inclination", "argumentOfPerigee", "raan",
+                    "meanAnomaly", "latitude", "longitude", "altitude", "velocity", "temperature",
+                    "batteryLevel", "payloadDeployed", "solarPanelsDeployed"), fields);
         } finally {
             handler.shutdown();
         }
