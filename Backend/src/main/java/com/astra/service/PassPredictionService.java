@@ -4,6 +4,7 @@ import com.astra.model.ContactWindow;
 import com.astra.model.GroundStation;
 import com.astra.model.Satellite;
 import com.astra.repository.ContactWindowRepository;
+import com.astra.dto.ContactStatusDTO;
 
 import lombok.RequiredArgsConstructor;
 
@@ -33,6 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
@@ -104,6 +106,46 @@ public class PassPredictionService {
         return contactWindowRepository
                 .findCurrentContactWindow(satelliteId, groundStationId, timeToCheck)
                 .isPresent();
+    }
+
+    public ContactStatusDTO getContactStatus(Long satelliteId, Long groundStationId) {
+        Instant now = Instant.now();
+
+        Optional<ContactWindow> currentWindow = contactWindowRepository.findCurrentContactWindow(satelliteId, groundStationId, now);
+
+        // Check if satellite is currently visible
+        if (currentWindow.isPresent()) {
+            return ContactStatusDTO.builder()
+                    .satelliteId(satelliteId)
+                    .groundStationId(groundStationId)
+                    .currentlyVisible(true)
+                    .nextAos(currentWindow.get().getAosTime())
+                    .nextLos(currentWindow.get().getLosTime())
+                    .build();
+        }
+
+        List<ContactWindow> upcomingWindows = contactWindowRepository.findUpcomingWindows(satelliteId, groundStationId, now);
+
+        // If the satellite is not currently visible, get the next upcoming contact window (if any)
+        if (!upcomingWindows.isEmpty()) {
+            ContactWindow nextWindow = upcomingWindows.get(0);
+            return ContactStatusDTO.builder()
+                    .satelliteId(satelliteId)
+                    .groundStationId(groundStationId)
+                    .currentlyVisible(false)
+                    .nextAos(nextWindow.getAosTime())
+                    .nextLos(nextWindow.getLosTime())
+                    .build();
+        }
+
+        // If there are no current or upcoming windows, return a default status
+        return ContactStatusDTO.builder()
+                .satelliteId(satelliteId)
+                .groundStationId(groundStationId)
+                .currentlyVisible(false)
+                .nextAos(null)
+                .nextLos(null)
+                .build();
     }
 
     /**

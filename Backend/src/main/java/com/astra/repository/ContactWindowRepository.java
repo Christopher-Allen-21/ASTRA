@@ -3,6 +3,7 @@ package com.astra.repository;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import java.util.List;
 import org.springframework.stereotype.Repository;
 
 import com.astra.model.ContactWindow;
@@ -19,5 +20,14 @@ public interface ContactWindowRepository extends JpaRepository<ContactWindow, Lo
     Optional<ContactWindow> findCurrentContactWindow(
             @Param("satelliteId") Long satelliteId, 
             @Param("groundStationId") Long groundStationId, 
+            @Param("currentTime") Instant currentTime);
+
+@Query("SELECT cw FROM ContactWindow cw WHERE cw.satellite.id = :satelliteId " +
+           "AND cw.groundStation.id = :groundStationId " +
+           "AND cw.aosTime > :currentTime " +
+           "ORDER BY cw.aosTime ASC")
+    List<ContactWindow> findUpcomingWindows(
+            @Param("satelliteId") Long satelliteId,
+            @Param("groundStationId") Long groundStationId,
             @Param("currentTime") Instant currentTime);
 }

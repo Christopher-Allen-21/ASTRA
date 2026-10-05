@@ -9,14 +9,14 @@ import { MdLocationPin } from "react-icons/md";
 import PauseButton from "./components/pause-button";
 
 // Helper function to format milliseconds into HH:MM:SS
-function formatDuration(ms: number) {
-  if (ms < 0) return "00:00:00";
-  const totalSeconds = Math.floor(ms / 1000);
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-  return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
-}
+// function formatDuration(ms: number) {
+//   if (ms < 0) return "00:00:00";
+//   const totalSeconds = Math.floor(ms / 1000);
+//   const hours = Math.floor(totalSeconds / 3600);
+//   const minutes = Math.floor((totalSeconds % 3600) / 60);
+//   const seconds = totalSeconds % 60;
+//   return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+// }
 
 function App() {
   const apiUrl = import.meta.env.VITE_API_URL || "http://192.168.1.155:4002";
@@ -31,17 +31,22 @@ function App() {
   const [groundStationData, setGroundStationData] = useState<any[]>([]);
   const [selectedGroundStationId, setSelectedGroundStationId] = useState<any>(null);
 
+  const [contactStatus, setContactStatus] = useState<{
+    currentlyVisible: boolean;
+    nextLos: string | null;
+    nextAos: string | null;
+  } | null>(null);
+  const [timeLeft, setTimeLeft] = useState('');
+  const [isFetching, setIsFetching] = useState(false);
+
   const [solarPanelsDeployed, setSolarPanelsDeployed] = useState(false);
   const [payloadDeployed, setPayloadDeployed] = useState(true);
-
-  const [upcomingWindows, setUpcomingWindows] = useState<any[]>([]);
-  const [currentTime, setCurrentTime] = useState(new Date());
 
   const popupRef = useRef<HTMLDivElement | null>(null);
 
   const JSCPin = `data:image/svg+xml,${encodeURIComponent(renderToStaticMarkup(<MdLocationPin color="#00c950" />))}`;
 
-
+  // Get fresh data whenever the satellite is switched
   function handleSwitchSatellite(id: number) {
     setSelectedSatelliteId(id);
 
@@ -50,12 +55,15 @@ function App() {
     if (selectedSat) {
       setPayloadDeployed(selectedSat.payloadDeployed);
       setSolarPanelsDeployed(selectedSat.solarPanelsDeployed);
+      fetchStatus();
     }
 
   }
 
+  // Get fresh data whenever the ground station is switched
   function handleSwitchGroundStation(id: number) {
     setSelectedGroundStationId(id);
+    fetchStatus();
   }
 
   // Get satellite data from the API
@@ -96,74 +104,47 @@ function App() {
       });
   }, []);
 
-  // Fetch Upcoming Windows for the Selected Ground Station (Polling every 10s)
+  // Calculate the countdown timer for the next LOS or AOS based on the current contact status
   useEffect(() => {
-    if (!selectedGroundStationId) return;
+      if (!contactStatus) return;
 
-    const fetchWindows = () => {
-      fetch(`${apiUrl}/api/ground-stations/${selectedGroundStationId}/upcoming-windows`)
-        .then(response => response.json())
-        .then(data => setUpcomingWindows(data))
-        .catch(error => console.error("Error fetching upcoming windows:", error));
-    };
-
-    fetchWindows();
-    const interval = setInterval(fetchWindows, 10000); 
-    return () => clearInterval(interval);
-  }, [apiUrl, selectedGroundStationId]);
-
-  // 1-Second tick to drive the real-time UI countdown timer
-  useEffect(() => {
-    const interval = setInterval(() => setCurrentTime(new Date()), 1000);
-    return () => clearInterval(interval);
-  }, []); 
-
-  const toggleSolarPanels = async () => {
-    console.log("Toggling solar panels...");
-    
-    const response = await fetch(apiUrl + `/api/satellites/${satelliteData[0]?.id}/commands/toggle-solar-panels`, {
-      method: "PUT",
-      headers: {
-        'content-type': 'application/json'
-      }
-    });
-    
-    if (!response.ok) {
-      console.error("Failed to toggle solar panels:", response.statusText);
-    } else {
-      const data = await response.json();
-      if (solarPanelsDeployed) {
-        console.log("Solar panels retracted successfully.", data);
-      } else {
-        console.log("Solar panels deployed successfully.", data);
-      }
-      setSolarPanelsDeployed(!solarPanelsDeployed);
-    }
-
-  };
-
-    const releasePayload = async () => {
-      if (payloadDeployed) {
-        console.warn("Payload has already been released.");
-        return;
-      }
-      console.log("Releasing payload...");
+      // Check if we are counting down to the next LOS or AOS
+      const targetTimeStr = contactStatus.currentlyVisible ? contactStatus.nextLos : contactStatus.nextAos;
       
-      const response = await fetch(apiUrl + `/api/satellites/${satelliteData[0]?.id}/commands/deploy-payload`, {
-        method: "PUT",
-        headers: {
-          'content-type': 'application/json'
-        }
-      });
-      
-      if (!response.ok) {
-        console.error("Failed to release payload:", response.statusText);
-      } else {
-        const data = await response.json();
-        console.log("Payload released successfully.", data);
-        setPayloadDeployed(true);
+      if (!targetTimeStr) {
+          setTimeLeft("No upcoming passes scheduled");
+          return;
       }
-  };
+
+      const targetTime = new Date(targetTimeStr).getTime();
+
+      const calculateTimeLeft = () => {
+          const now = new Date().getTime();
+          const difference = targetTime - now;
+
+          if (difference <= 0) {
+              // When time is up, fetch the new status from the backend.
+              fetchStatus(); 
+              return "00:00:00";
+          }
+
+          // Math to format HH:MM:SS
+          const hours = Math.floor(difference / (1000 * 60 * 60)).toString().padStart(2, '0');
+          const minutes = Math.floor((difference % (1000 * 60 * 60)) / (1000 * 60)).toString().padStart(2, '0');
+          const seconds = Math.floor((difference % (1000 * 60)) / 1000).toString().padStart(2, '0');
+
+          return `${hours}:${minutes}:${seconds}`;
+      };
+
+      // Run the calculation immediately, then every 1 second
+      setTimeLeft(calculateTimeLeft());
+      const timer = setInterval(() => {
+          setTimeLeft(calculateTimeLeft());
+      }, 1000);
+
+      // Clear the timer when component unmounts or status changes
+      return () => clearInterval(timer);
+  }, [contactStatus]);
 
   // Effect to handle selected entity changes and update the popup position
   useEffect(() => {
@@ -214,36 +195,78 @@ function App() {
     };
   }, [cesiumViewer]);
 
-  // CALCULATE ACTIVE COMMUNICATIONS LOGIC FOR UI
-  let commStatus = 'none';
-  let commTime = '';
-
-  if (selectedSatelliteId && upcomingWindows.length > 0) {
-    const satWindows = upcomingWindows
-      .filter((sat) => sat.satelliteId === selectedSatelliteId)
-      .map((sat) => ({
-        start: new Date(sat.startTime).getTime(),
-        end: new Date(sat.endTime).getTime()
-      }))
-      .sort((a, b) => a.start - b.start);
-
-    const now = currentTime.getTime();
-    
-    // Find a window where we are currently between the start and end time
-    const activeWindow = satWindows.find(sat => now >= sat.start && now <= sat.end);
-
-    if (activeWindow) {
-      commStatus = 'active';
-      commTime = formatDuration(activeWindow.end - now);
-    } else {
-      // If none active, find the next one in the future
-      const nextWindow = satWindows.find(sat => sat.start > now);
-      if (nextWindow) {
-        commStatus = 'upcoming';
-        commTime = formatDuration(nextWindow.start - now);
-      }
+  // Fetch initial status once both IDs are loaded, and refetch if they change
+  useEffect(() => {
+    if (selectedSatelliteId && selectedGroundStationId) {
+      fetchStatus();
     }
-  }
+  }, [selectedSatelliteId, selectedGroundStationId]);
+
+  // Fetch the contact status
+  const fetchStatus = async () => {
+      console.log("Fetching contact status...");
+      setIsFetching(true);
+      try {
+          const res = await fetch(apiUrl + `/api/contacts/status?satelliteId=${selectedSatelliteId}&groundStationId=${selectedGroundStationId}`);
+          if (res.ok) {
+              const data = await res.json();
+              console.log("Fetched contact status:", data);
+              setContactStatus(data);
+          }
+      } catch (error) {
+          console.error("Failed to fetch contact status", error);
+      }
+      setIsFetching(false);
+  };
+
+  const toggleSolarPanels = async () => {
+    console.log("Toggling solar panels...");
+    
+    const response = await fetch(apiUrl + `/api/satellites/${selectedSatelliteId}/commands/toggle-solar-panels?groundStationId=${selectedGroundStationId}`, {
+      method: "PUT",
+      headers: {
+        'content-type': 'application/json'
+      }
+    });
+    
+    if (!response.ok) {
+      alert(await response.text())
+      console.error("Failed to toggle solar panels:", response.statusText, await response.text());
+    } else {
+      const data = await response.json();
+      if (solarPanelsDeployed) {
+        console.log("Solar panels retracted successfully.", data);
+      } else {
+        console.log("Solar panels deployed successfully.", data);
+      }
+      setSolarPanelsDeployed(!solarPanelsDeployed);
+    }
+
+  };
+
+  const releasePayload = async () => {
+    if (payloadDeployed) {
+      console.warn("Payload has already been released.");
+      return;
+    }
+    console.log("Releasing payload...");
+    
+    const response = await fetch(apiUrl + `/api/satellites/${selectedSatelliteId}/commands/deploy-payload?groundStationId=${selectedGroundStationId}`, {
+      method: "PUT",
+      headers: {
+        'content-type': 'application/json'
+      }
+    });
+    
+    if (!response.ok) {
+      alert(await response.text())
+      console.error("Failed to release payload:", response.statusText, await response.text());
+    } else {
+      const data = await response.json();
+      console.log("Payload released successfully.", data);
+      setPayloadDeployed(true);
+    }
+  };
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-black text-slate-200 font-sans">
@@ -350,20 +373,17 @@ function App() {
           <div className="flex justify-between border-b border-slate-700 pb-2 mb-3">
             <h2 className="text-xs font-bold tracking-widest text-slate-400">ASSETS</h2>
             <div className="flex items-center gap-2">
-              {commStatus === 'active' && (
+              {contactStatus?.currentlyVisible === true && (
                 <>
                   <div className="w-2.5 h-2.5 rounded-full bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.8)] animate-pulse"></div>
-                  <span className="text-green-400 text-xs font-mono">{commTime}</span>
+                  <span className="text-green-400 text-xs font-mono">{timeLeft}</span>
                 </>
               )}
-              {commStatus === 'upcoming' && (
+              {contactStatus?.currentlyVisible === false && (
                 <>
                   <div className="w-2.5 h-2.5 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)]"></div>
-                  <span className="text-red-400 text-xs font-mono">T- {commTime}</span>
+                  <span className="text-red-400 text-xs font-mono">T- {timeLeft}</span>
                 </>
-              )}
-              {commStatus === 'none' && (
-                <p>no data</p>
               )}
             </div>
           </div>
