@@ -1,3 +1,4 @@
+import React from "react";
 import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
@@ -10,7 +11,10 @@ import App from "../App";
 vi.mock("cesium/Build/Cesium/Widgets/widgets.css", () => ({}));
 
 vi.mock("resium", () => ({
-  Viewer: ({ children }) => <div data-testid="mock-viewer">{children}</div>,
+  // Updated Viewer mock to forward refs so React doesn't throw a warning
+  Viewer: React.forwardRef(({ children }, ref) => (
+    <div ref={ref} data-testid="mock-viewer">{children}</div>
+  )),
   Entity: ({ children, name }) => <div data-testid="mock-entity" data-name={name}>{children}</div>,
   BillboardGraphics: () => <div data-testid="mock-billboard" />,
   ModelGraphics: () => <div data-testid="mock-model" />,
@@ -66,28 +70,59 @@ const mockGroundStations = [
     }
 ];
 
+// Create a Mock WebSocket class to simulate the live telemetry feed
+class MockWebSocket {
+  constructor(url) {
+    this.url = url;
+    // Simulate connection and message delivery slightly after instantiation
+    setTimeout(() => {
+      if (this.onopen) this.onopen();
+      if (this.onmessage) {
+        this.onmessage({
+          data: JSON.stringify({
+            type: "orbital.telemetry",
+            satellites: mockSatellites
+          })
+        });
+      }
+    }, 10);
+  }
+  close() {
+    if (this.onclose) this.onclose();
+  }
+}
+
 describe("App Component - Astra Mission Control", () => {
+  
+  let originalWebSocket;
+
   beforeEach(() => {
+    // Override the global WebSocket with our mock
+    originalWebSocket = global.WebSocket;
+    global.WebSocket = MockWebSocket;
+
     // Reset global fetch mock before each test
     global.fetch = vi.fn((url) => {
-      if (url.includes("/api/satellites") && !url.includes("/commands")) {
-        return Promise.resolve({ json: () => Promise.resolve(mockSatellites) });
-      }
       if (url.includes("/api/ground-stations")) {
         return Promise.resolve({ json: () => Promise.resolve(mockGroundStations) });
       }
-      if (url.includes("/commands/toggle-solar-panels")) {
+      if (url.includes("/api/contacts/status")) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(null) });
+      }
+      if (url.includes("/commands/toggle-solar-panels?groundStationId=1")) {
         return Promise.resolve({ ok: true, json: () => Promise.resolve({ status: "success" }) });
       }
-      if (url.includes("/commands/deploy-payload")) {
+      if (url.includes("/commands/deploy-payload?groundStationId=1")) {
         return Promise.resolve({ ok: true, json: () => Promise.resolve({ status: "success" }) });
       }
-      return Promise.reject(new Error("Unknown API Endpoint"));
+      return Promise.reject(new Error("Unknown API Endpoint: " + url));
     });
   });
 
   afterEach(() => {
     vi.clearAllMocks();
+    // Restore the original WebSocket
+    global.WebSocket = originalWebSocket;
   });
 
   test("Header is rendered and site loads without crashing", () => {
@@ -103,7 +138,11 @@ describe("App Component - Astra Mission Control", () => {
       expect(screen.getByText("Johnson Space Center")).toBeInTheDocument();
     });
 
-    expect(screen.getByText("STARLINK-1001")).toBeInTheDocument();
+    // We now await the WebSocket data to populate the UI
+    await waitFor(() => {
+      expect(screen.getByText("STARLINK-1001")).toBeInTheDocument();
+    });
+    
     expect(screen.getByText("7585.76 km/s")).toBeInTheDocument();
     expect(screen.getByText("560127.18 km")).toBeInTheDocument();
   });
@@ -119,7 +158,7 @@ describe("App Component - Astra Mission Control", () => {
 
     await waitFor(() => {
       expect(global.fetch).toHaveBeenCalledWith(
-        expect.stringContaining("/api/satellites/6/commands/toggle-solar-panels"),
+        expect.stringContaining("/api/satellites/6/commands/toggle-solar-panels?groundStationId=1"),
         expect.objectContaining({ method: "PUT" })
       );
       expect(screen.getByText("RETRACTED")).toBeInTheDocument();
@@ -130,7 +169,7 @@ describe("App Component - Astra Mission Control", () => {
 
     await waitFor(() => {
       expect(global.fetch).toHaveBeenCalledWith(
-        expect.stringContaining("/api/satellites/6/commands/toggle-solar-panels"),
+        expect.stringContaining("/api/satellites/6/commands/toggle-solar-panels?groundStationId=1"),
         expect.objectContaining({ method: "PUT" })
       );
       expect(screen.getByText("DEPLOYED")).toBeInTheDocument();
@@ -152,7 +191,7 @@ describe("App Component - Astra Mission Control", () => {
 
     await waitFor(() => {
       expect(global.fetch).toHaveBeenCalledWith(
-        expect.stringContaining("/api/satellites/6/commands/deploy-payload"),
+        expect.stringContaining("/api/satellites/6/commands/deploy-payload?groundStationId=1"),
         expect.objectContaining({ method: "PUT" })
       );
       expect(screen.getByText("RELEASED")).toBeInTheDocument();
