@@ -373,13 +373,13 @@ function App() {
           <div className="flex justify-between border-b border-slate-700 pb-2 mb-3">
             <h2 className="text-xs font-bold tracking-widest text-slate-400">ASSETS</h2>
             <div className="flex items-center gap-2">
-              {contactStatus?.currentlyVisible === true && (
+              {!isFetching && contactStatus?.currentlyVisible === true && (
                 <>
                   <div className="w-2.5 h-2.5 rounded-full bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.8)] animate-pulse"></div>
                   <span className="text-green-400 text-xs font-mono">{timeLeft}</span>
                 </>
               )}
-              {contactStatus?.currentlyVisible === false && (
+              {!isFetching && contactStatus?.currentlyVisible === false && (
                 <>
                   <div className="w-2.5 h-2.5 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)]"></div>
                   <span className="text-red-400 text-xs font-mono">T- {timeLeft}</span>
