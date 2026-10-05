@@ -206,7 +206,7 @@ public class PassPredictionService {
 
         private Instant toInstant(AbsoluteDate absoluteDate) {
             return Instant.ofEpochMilli(
-                Math.round(absoluteDate.toDate(TimeScalesFactory.getUTC()).getTime())
+                absoluteDate.toDate(TimeScalesFactory.getUTC()).getTime()
             );
         }
     }

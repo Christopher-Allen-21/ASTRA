@@ -80,9 +80,8 @@ public class SimulationScheduler {
 
         for (Satellite satellite : satellites) {
             try {
-                Propagator propagator = buildTemporaryPropagator(satellite);
-
                 for (GroundStation station : stations) {
+                    Propagator propagator = buildTemporaryPropagator(satellite);
                     passPredictionService.calculateAndSavePasses(propagator, satellite, station, 24);
                 }
             } catch (Exception e) {

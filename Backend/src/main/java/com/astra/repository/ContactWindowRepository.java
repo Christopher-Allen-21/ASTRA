@@ -22,7 +22,7 @@ public interface ContactWindowRepository extends JpaRepository<ContactWindow, Lo
             @Param("groundStationId") Long groundStationId, 
             @Param("currentTime") Instant currentTime);
 
-@Query("SELECT cw FROM ContactWindow cw WHERE cw.satellite.id = :satelliteId " +
+    @Query("SELECT cw FROM ContactWindow cw WHERE cw.satellite.id = :satelliteId " +
            "AND cw.groundStation.id = :groundStationId " +
            "AND cw.aosTime > :currentTime " +
            "ORDER BY cw.aosTime ASC")
