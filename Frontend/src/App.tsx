@@ -9,8 +9,8 @@ import { MdLocationPin } from "react-icons/md";
 import PauseButton from "./components/pause-button";
 
 function App() {
-  const apiUrl = import.meta.env.VITE_API_URL || "http://192.168.1.155:4002";
-  const wsUrl = import.meta.env.VITE_WS_URL || "ws://192.168.1.155:4002/ws/telemetry";
+  const apiUrl = import.meta.env.VITE_API_URL || "https://astra.brandonpyle.com";
+  const wsUrl = import.meta.env.VITE_WS_URL || "wss://astra-backend.brandonpyle.com/ws/telemetry";
 
   const [isPaused, setIsPaused] = useState(false);
   const [cesiumViewer, setCesiumViewer] = useState<any>(null);
