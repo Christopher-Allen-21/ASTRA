@@ -8,18 +8,9 @@ import "cesium/Build/Cesium/Widgets/widgets.css";
 import { MdLocationPin } from "react-icons/md";
 import PauseButton from "./components/pause-button";
 
-// Helper function to format milliseconds into HH:MM:SS
-// function formatDuration(ms: number) {
-//   if (ms < 0) return "00:00:00";
-//   const totalSeconds = Math.floor(ms / 1000);
-//   const hours = Math.floor(totalSeconds / 3600);
-//   const minutes = Math.floor((totalSeconds % 3600) / 60);
-//   const seconds = totalSeconds % 60;
-//   return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
-// }
-
 function App() {
   const apiUrl = import.meta.env.VITE_API_URL || "http://192.168.1.155:4002";
+  const wsUrl = import.meta.env.VITE_WS_URL || "ws://192.168.1.155:4002/ws/telemetry";
 
   const [isPaused, setIsPaused] = useState(false);
   const [cesiumViewer, setCesiumViewer] = useState<any>(null);
@@ -57,7 +48,6 @@ function App() {
       setSolarPanelsDeployed(selectedSat.solarPanelsDeployed);
       fetchStatus();
     }
-
   }
 
   // Get fresh data whenever the ground station is switched
@@ -66,25 +56,55 @@ function App() {
     fetchStatus();
   }
 
-  // Get satellite data from the API
+  // Connect to WebSocket for live satellite telemetry
   useEffect(() => {
-    fetch(apiUrl + "/api/satellites")
-      .then((response) => response.json())
-      .then((data) => {
-        setSatelliteData(data);
+    const ws = new WebSocket(wsUrl);
 
-        if (data.length > 0) {
-          setSelectedSatelliteId(data[0].id);
-          setSolarPanelsDeployed(data[0].solarPanelsDeployed); 
-          setPayloadDeployed(data[0].payloadDeployed);
+    ws.onopen = () => {
+      console.log("Connected to telemetry WebSocket");
+    };
+
+    ws.onmessage = (event) => {
+      try {
+        const parsedData = JSON.parse(event.data);
+
+        // Check for the specific orbital.telemetry payload structure
+        if (parsedData.type === "orbital.telemetry" && Array.isArray(parsedData.satellites)) {
+          
+          // Sort by ID to ensure the button list order never changes
+          const data = parsedData.satellites.sort((a: any, b: any) => a.id - b.id);
+          
+          setSatelliteData(data);
+
+          // Initialize defaults only if a satellite hasn't been selected yet
+          setSelectedSatelliteId((prevId: any) => {
+            if (!prevId && data.length > 0) {
+              setSolarPanelsDeployed(data[0].solarPanelsDeployed);
+              setPayloadDeployed(data[0].payloadDeployed);
+              return data[0].id;
+            }
+            return prevId;
+          });
+        } else {
+          console.warn("Unexpected WebSocket payload format:", parsedData);
         }
+      } catch (error) {
+        console.error("Error parsing telemetry WebSocket data:", error);
+      }
+    };
 
-        console.log(data);
-      })
-      .catch((error) => {
-        console.error("Error fetching satellite data:", error);
-      });
-  }, []);
+    ws.onerror = (error) => {
+      console.error("WebSocket error:", error);
+    };
+
+    ws.onclose = () => {
+      console.log("Disconnected from telemetry WebSocket");
+    };
+
+    return () => {
+      ws.close();
+    };
+  }, [wsUrl]);
   
   // Get ground station data from the API
   useEffect(() => {
@@ -102,7 +122,7 @@ function App() {
       .catch((error) => {
         console.error("Error fetching ground station data:", error);
       });
-  }, []);
+  }, [apiUrl]);
 
   // Calculate the countdown timer for the next LOS or AOS based on the current contact status
   useEffect(() => {
@@ -241,7 +261,6 @@ function App() {
       }
       setSolarPanelsDeployed(!solarPanelsDeployed);
     }
-
   };
 
   const releasePayload = async () => {
@@ -445,30 +464,30 @@ function App() {
                 <div className="flex flex-col gap-2 font-mono text-sm">
                   <div className="flex justify-between">
                     <span className="text-slate-400">VELOCITY:</span>
-                    <span>{activeData.velocity.toFixed(2)} km/s</span>
+                    <span>{activeData.velocity?.toFixed(2) ?? 0} km/s</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-400">ALTITUDE:</span>
-                    <span>{activeData.altitude.toFixed(2)} km</span>
+                    <span>{activeData.altitude?.toFixed(2) ?? 0} km</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-400">LATITUDE:</span>
-                    <span>{activeData.latitude.toFixed(4)}°</span>
+                    <span>{activeData.latitude?.toFixed(4) ?? 0}°</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-400">LONGITUDE:</span>
-                    <span>{activeData.longitude.toFixed(4)}°</span>
+                    <span>{activeData.longitude?.toFixed(4) ?? 0}°</span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-slate-400">TEMPERATURE:</span>
-                    <span className="text-green-400">{activeData.temperature} °C</span>
+                    <span className="text-green-400">{activeData.temperature ?? 0} °C</span>
                   </div>
 
                   <div className="flex items-center gap-3 w-full">
                     <span className="text-slate-400 font-medium">BATTERY:</span>
                     <div className="relative flex-1 bg-slate-800 rounded-full h-5 overflow-hidden">                      
-                      <div className="bg-green-400 h-full rounded-full" style={{ width: activeData.batteryLevel + '%' }}></div>
-                      <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-white drop-shadow-md">{activeData.batteryLevel}%</span>
+                      <div className="bg-green-400 h-full rounded-full" style={{ width: (activeData.batteryLevel ?? 0) + '%' }}></div>
+                      <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-white drop-shadow-md">{activeData.batteryLevel ?? 0}%</span>
                     </div>
                   </div>
 
