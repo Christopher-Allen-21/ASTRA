@@ -41,12 +41,15 @@ class TelemetryWebSocketHandlerTest {
             satellite.setTemperature(18.5);
             var snapshot = OrbitalTelemetry.from(satellite);
             satellite.setLatitude(0.0);
-            handler.publish(List.of(snapshot));
+            handler.publish(List.of(snapshot), 10);
             var message = ArgumentCaptor.forClass(TextMessage.class);
+            
             verify(first, timeout(2000)).sendMessage(message.capture());
             verify(second, timeout(2000)).sendMessage(any(TextMessage.class));
+            
             var json = mapper.readTree(message.getValue().getPayload());
             assertEquals("orbital.telemetry", json.get("type").asText());
+            assertEquals(10, json.get("speedMultiplier").asInt());
             assertNotNull(java.time.Instant.parse(json.get("timestamp").asText()));
             assertEquals(7L, json.get("satellites").get(0).get("id").asLong());
             assertEquals(42.0, json.get("satellites").get(0).get("latitude").asDouble());
@@ -54,6 +57,7 @@ class TelemetryWebSocketHandlerTest {
             assertEquals("Test satellite", json.get("satellites").get(0).get("name").asText());
             assertEquals(100.0, json.get("satellites").get(0).get("mass").asDouble());
             assertEquals(6778137.0, json.get("satellites").get(0).get("semiMajorAxis").asDouble());
+            
             var fields = new java.util.HashSet<String>();
             json.get("satellites").get(0).propertyNames().forEach(fields::add);
             assertEquals(java.util.Set.of("id", "name", "mass", "orbitAltitudeType", "orbitPathType",
@@ -81,9 +85,11 @@ class TelemetryWebSocketHandlerTest {
             handler.afterConnectionEstablished(healthy);
             handler.afterConnectionClosed(closed, CloseStatus.NORMAL);
             handler.publish(List.of());
+            
             assertTrue(failedClosed.await(2, TimeUnit.SECONDS));
             verify(healthy, timeout(2000)).sendMessage(any());
             handler.publish(List.of());
+            
             verify(healthy, timeout(2000).times(2)).sendMessage(any());
             verify(failed, times(1)).sendMessage(any());
             verify(closed, never()).sendMessage(any());

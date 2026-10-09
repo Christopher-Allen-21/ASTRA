@@ -102,7 +102,11 @@ describe("App Component - Astra Mission Control", () => {
     global.WebSocket = MockWebSocket;
 
     // Reset global fetch mock before each test
-    global.fetch = vi.fn((url) => {
+    global.fetch = vi.fn((url, options) => {
+      if (url.includes("/api/simulation/speed")) {
+        const speedMultiplier = options?.body ? JSON.parse(options.body).speedMultiplier : 1;
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ speedMultiplier }) });
+      }
       if (url.includes("/api/ground-stations")) {
         return Promise.resolve({ json: () => Promise.resolve(mockGroundStations) });
       }
@@ -123,6 +127,28 @@ describe("App Component - Astra Mission Control", () => {
     vi.clearAllMocks();
     // Restore the original WebSocket
     global.WebSocket = originalWebSocket;
+  });
+
+  test("Simulation speed sends a backend command and confirms the selected speed", async () => {
+    render(<App />);
+    
+    await waitFor(() => expect(screen.getByRole("button", { name: "1×" })).toHaveAttribute("aria-pressed", "true"));
+    fireEvent.click(screen.getByRole("button", { name: "10×" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "10×" })).toHaveAttribute("aria-pressed", "true"));
+    
+    expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining("/api/simulation/speed"),
+      expect.objectContaining({ method: "PUT", body: JSON.stringify({ speedMultiplier: 10 }) }));
+  });
+
+  test("Failed speed commands show an error and preserve the confirmed speed", async () => {
+    render(<App />);
+    
+    await waitFor(() => expect(screen.getByRole("button", { name: "1×" })).toHaveAttribute("aria-pressed", "true"));
+    global.fetch.mockResolvedValueOnce({ ok: false });
+    fireEvent.click(screen.getByRole("button", { name: "2×" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Unable to change simulation speed"));
+    
+    expect(screen.getByRole("button", { name: "1×" })).toHaveAttribute("aria-pressed", "true");
   });
 
   test("Header is rendered and site loads without crashing", () => {

@@ -83,6 +83,11 @@ public class OrbitalSimulationService {
         return simulationDates.get(satelliteId);
     }
 
+    public Instant getSimulationInstant(Long satelliteId) {
+        AbsoluteDate date = simulationDates.get(satelliteId);
+        return date == null ? Instant.now() : date.toDate(TimeScalesFactory.getUTC()).toInstant();
+    }
+
     public Satellite propagateSatellite(Long satelliteId, double seconds) {
 
         Satellite satellite =

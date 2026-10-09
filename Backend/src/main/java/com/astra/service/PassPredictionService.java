@@ -41,6 +41,7 @@ import java.util.Optional;
 public class PassPredictionService {
 
     private final ContactWindowRepository contactWindowRepository;
+    private final OrbitalSimulationService orbitalSimulationService;
     
     // Configurable minimum elevation angle in degrees (e.g., 5.0 degrees above horizon)
     private static final double MIN_ELEVATION_DEGREES = 5.0;
@@ -109,13 +110,14 @@ public class PassPredictionService {
     }
 
     public ContactStatusDTO getContactStatus(Long satelliteId, Long groundStationId) {
-        Instant now = Instant.now();
+        Instant now = orbitalSimulationService.getSimulationInstant(satelliteId);
 
         Optional<ContactWindow> currentWindow = contactWindowRepository.findCurrentContactWindow(satelliteId, groundStationId, now);
 
         // Check if satellite is currently visible
         if (currentWindow.isPresent()) {
             return ContactStatusDTO.builder()
+                    .simulationTime(now)
                     .satelliteId(satelliteId)
                     .groundStationId(groundStationId)
                     .currentlyVisible(true)
@@ -130,6 +132,7 @@ public class PassPredictionService {
         if (!upcomingWindows.isEmpty()) {
             ContactWindow nextWindow = upcomingWindows.get(0);
             return ContactStatusDTO.builder()
+                    .simulationTime(now)
                     .satelliteId(satelliteId)
                     .groundStationId(groundStationId)
                     .currentlyVisible(false)
@@ -140,6 +143,7 @@ public class PassPredictionService {
 
         // If there are no current or upcoming windows, return a default status
         return ContactStatusDTO.builder()
+                .simulationTime(now)
                 .satelliteId(satelliteId)
                 .groundStationId(groundStationId)
                 .currentlyVisible(false)

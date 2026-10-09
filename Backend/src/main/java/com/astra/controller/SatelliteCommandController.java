@@ -3,6 +3,7 @@ package com.astra.controller;
 import com.astra.model.Satellite;
 import com.astra.service.SatelliteCommandService;
 import com.astra.service.PassPredictionService;
+import com.astra.service.OrbitalSimulationService;
 
 import org.orekit.time.AbsoluteDate;
 
@@ -17,12 +18,12 @@ public class SatelliteCommandController {
 
     private final SatelliteCommandService satelliteCommandService;
     private final PassPredictionService passPredictionService;
+    private final OrbitalSimulationService orbitalSimulationService;
 
-    public SatelliteCommandController(
-            SatelliteCommandService satelliteCommandService,
-            PassPredictionService passPredictionService) {
+    public SatelliteCommandController(SatelliteCommandService satelliteCommandService, PassPredictionService passPredictionService, OrbitalSimulationService orbitalSimulationService) {
         this.satelliteCommandService = satelliteCommandService;
         this.passPredictionService = passPredictionService;
+        this.orbitalSimulationService = orbitalSimulationService;
     }
 
     @PutMapping("/altitude")
@@ -71,7 +72,7 @@ public class SatelliteCommandController {
     @PutMapping("/deploy-payload")
     public ResponseEntity<?> deployPayload(@PathVariable Long satelliteId, @RequestParam Long groundStationId) {
 
-        if (!passPredictionService.isSatelliteVisible(satelliteId, groundStationId, Instant.now())) {
+        if (!passPredictionService.isSatelliteVisible(satelliteId, groundStationId, orbitalSimulationService.getSimulationInstant(satelliteId))) {
             return ResponseEntity.badRequest().body("Command Failed: Satellite is out of range.");
         } else {
             return satelliteCommandService.deployPayload(satelliteId)
@@ -84,7 +85,7 @@ public class SatelliteCommandController {
     @PutMapping("/toggle-solar-panels")
     public ResponseEntity<?> toggleSolarPanels(@PathVariable Long satelliteId, @RequestParam Long groundStationId) {
 
-        if (!passPredictionService.isSatelliteVisible(satelliteId, groundStationId, Instant.now())) {
+        if (!passPredictionService.isSatelliteVisible(satelliteId, groundStationId, orbitalSimulationService.getSimulationInstant(satelliteId))) {
             return ResponseEntity.badRequest().body("Command Failed: Satellite is out of range.");
         } else {
             return satelliteCommandService.toggleSolarPanels(satelliteId)

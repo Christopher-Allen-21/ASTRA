@@ -5,7 +5,7 @@
   - Mac:
     ```bash
     set -a
-    source .env
+    source src/.env
     set +a
     ```
   - Windows:
@@ -61,3 +61,14 @@ bash mvnw '-Dtest=SatelliteCommandServiceTest,SatelliteServiceTest,SimulationSch
 
 Connect to `ws://localhost:8080/ws/telemetry` (use `wss://` behind HTTPS).
 Every connected client receives a frame after each one-second simulation tick.
+
+## Simulation speed
+
+Use the frontend's **Simulation Speed** buttons (1×, 2×, 10×), or send:
+
+```http
+PUT /api/simulation/speed
+Content-Type: application/json
+
+{"speedMultiplier": 10}
+```

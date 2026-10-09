@@ -52,6 +52,16 @@ public class SimulationScheduler {
         return new KeplerianPropagator(orbit);
     }
     private final TelemetryWebSocketHandler telemetry;
+    private volatile int speedMultiplier = 1;
+
+    public int getSpeedMultiplier() {
+        return speedMultiplier;
+    }
+
+    public boolean setSpeedMultiplier(int multiplier) {
+        speedMultiplier = multiplier;
+        return true;
+    }
 
     public SimulationScheduler(
             SatelliteRepository satelliteRepository,
@@ -97,17 +107,18 @@ public class SimulationScheduler {
 
         List<Satellite> satellites = satelliteRepository.findAll();
         List<OrbitalTelemetry> updates = new ArrayList<>();
+        int tickSpeed = speedMultiplier; // Every satellite in this tick uses the same speed.
 
         for (Satellite satellite : satellites) {
 
             try {
-                Satellite updatedSat = orbitalSimulationService.propagateSatellite(satellite.getId(), 1.0);
+                Satellite updatedSat = orbitalSimulationService.propagateSatellite(satellite.getId(), tickSpeed);
                 updates.add(OrbitalTelemetry.from(updatedSat));
             } 
             catch (Exception e) {
                 System.err.println("Failed to propagate satellite " + satellite.getId() + " (" + satellite.getName() + "): " + e.getMessage());
             }
         }
-        telemetry.publish(updates);
+        telemetry.publish(updates, tickSpeed);
     }
 }
