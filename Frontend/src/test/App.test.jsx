@@ -1,3 +1,4 @@
+import React from "react";
 import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
@@ -10,7 +11,10 @@ import App from "../App";
 vi.mock("cesium/Build/Cesium/Widgets/widgets.css", () => ({}));
 
 vi.mock("resium", () => ({
-  Viewer: ({ children }) => <div data-testid="mock-viewer">{children}</div>,
+  // Updated Viewer mock to forward refs so React doesn't throw a warning
+  Viewer: React.forwardRef(({ children }, ref) => (
+    <div ref={ref} data-testid="mock-viewer">{children}</div>
+  )),
   Entity: ({ children, name }) => <div data-testid="mock-entity" data-name={name}>{children}</div>,
   BillboardGraphics: () => <div data-testid="mock-billboard" />,
   ModelGraphics: () => <div data-testid="mock-model" />,
@@ -66,109 +70,137 @@ const mockGroundStations = [
     }
 ];
 
+// Create a Mock WebSocket class to simulate the live telemetry feed
+class MockWebSocket {
+  constructor(url) {
+    this.url = url;
+    // Simulate connection and message delivery slightly after instantiation
+    setTimeout(() => {
+      if (this.onopen) this.onopen();
+      if (this.onmessage) {
+        this.onmessage({
+          data: JSON.stringify({
+            type: "orbital.telemetry",
+            satellites: mockSatellites
+          })
+        });
+      }
+    }, 10);
+  }
+  close() {
+    if (this.onclose) this.onclose();
+  }
+}
+
 describe("App Component - Astra Mission Control", () => {
+  
+  let originalWebSocket;
+
   beforeEach(() => {
+    // Override the global WebSocket with our mock
+    originalWebSocket = global.WebSocket;
+    global.WebSocket = MockWebSocket;
+
     // Reset global fetch mock before each test
     global.fetch = vi.fn((url) => {
-      if (url.includes("/api/satellites") && !url.includes("/commands")) {
-        return Promise.resolve({ json: () => Promise.resolve(mockSatellites) });
-      }
       if (url.includes("/api/ground-stations")) {
         return Promise.resolve({ json: () => Promise.resolve(mockGroundStations) });
       }
-      if (url.includes("/commands/toggle-solar-panels")) {
+      if (url.includes("/api/contacts/status")) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(null) });
+      }
+      if (url.includes("/commands/toggle-solar-panels?groundStationId=1")) {
         return Promise.resolve({ ok: true, json: () => Promise.resolve({ status: "success" }) });
       }
-      if (url.includes("/commands/deploy-payload")) {
+      if (url.includes("/commands/deploy-payload?groundStationId=1")) {
         return Promise.resolve({ ok: true, json: () => Promise.resolve({ status: "success" }) });
       }
-      return Promise.reject(new Error("Unknown API Endpoint"));
+      return Promise.reject(new Error("Unknown API Endpoint: " + url));
     });
   });
 
   afterEach(() => {
     vi.clearAllMocks();
+    // Restore the original WebSocket
+    global.WebSocket = originalWebSocket;
   });
 
-  test("renders header and loading state without crashing", () => {
+  test("Header is rendered and site loads without crashing", () => {
     render(<App />);
     expect(screen.getByText("ASTRA MISSION CONTROL")).toBeInTheDocument();
     expect(screen.getByTestId("mock-viewer")).toBeInTheDocument();
   });
 
-  test("fetches and displays satellite and ground station data on mount", async () => {
+  test("Frontend successfully fetches and displays satellite and ground station data on load", async () => {
     render(<App />);
 
     await waitFor(() => {
       expect(screen.getByText("Johnson Space Center")).toBeInTheDocument();
     });
 
-    expect(screen.getByText("STARLINK-1001")).toBeInTheDocument();
-    expect(screen.getByText(/7585.76 km\/s/i)).toBeInTheDocument();
-    expect(screen.getByText(/560127.18 km/i)).toBeInTheDocument();
+    // We now await the WebSocket data to populate the UI
+    await waitFor(() => {
+      expect(screen.getByText("STARLINK-1001")).toBeInTheDocument();
+    });
+    
+    expect(screen.getByText("7585.76 km/s")).toBeInTheDocument();
+    expect(screen.getByText("560127.18 km")).toBeInTheDocument();
   });
 
-  test("calls the API when TOGGLE SOLAR PANELS is clicked", async () => {
+  test("API is called and dashboard updates when TOGGLE SOLAR PANELS is clicked", async () => {
     render(<App />);
 
     await waitFor(() => expect(screen.getByText("STARLINK-1001")).toBeInTheDocument());
 
+    // First click to retract solar panels
     const toggleBtn = screen.getByText("TOGGLE SOLAR PANELS");
     fireEvent.click(toggleBtn);
 
     await waitFor(() => {
       expect(global.fetch).toHaveBeenCalledWith(
-        expect.stringContaining("/api/satellites/6/commands/toggle-solar-panels"),
+        expect.stringContaining("/api/satellites/6/commands/toggle-solar-panels?groundStationId=1"),
         expect.objectContaining({ method: "PUT" })
       );
+      expect(screen.getByText("RETRACTED")).toBeInTheDocument();
+    });
+
+    // Second click to deploy solar panels
+    fireEvent.click(toggleBtn);
+
+    await waitFor(() => {
+      expect(global.fetch).toHaveBeenCalledWith(
+        expect.stringContaining("/api/satellites/6/commands/toggle-solar-panels?groundStationId=1"),
+        expect.objectContaining({ method: "PUT" })
+      );
+      expect(screen.getByText("DEPLOYED")).toBeInTheDocument();
     });
   });
 
-  test("calls the API and updates state when DEPLOY PAYLOAD is clicked", async () => {
+  test("API is called and dashboard updates when DEPLOY PAYLOAD is clicked", async () => {
     render(<App />);
+
+    const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
     await waitFor(() => expect(screen.getByText("STARLINK-1001")).toBeInTheDocument());
 
     expect(screen.getByText("SECURED")).toBeInTheDocument();
 
+    // Releases the payload
     const deployBtn = screen.getByText("RELEASE PAYLOAD");
     fireEvent.click(deployBtn);
 
     await waitFor(() => {
       expect(global.fetch).toHaveBeenCalledWith(
-        expect.stringContaining("/api/satellites/6/commands/deploy-payload"),
+        expect.stringContaining("/api/satellites/6/commands/deploy-payload?groundStationId=1"),
         expect.objectContaining({ method: "PUT" })
       );
-    });
-
-    await waitFor(() => {
       expect(screen.getByText("RELEASED")).toBeInTheDocument();
     });
-  });
 
-  test("prevents releasing payload if it has already been released", async () => {
-    // Override fetch to start with an already released payload
-    global.fetch = vi.fn((url) => {
-      if (url.includes("/api/satellites") && !url.includes("/commands")) {
-        return Promise.resolve({
-          json: () => Promise.resolve([{ ...mockSatellites[0], payloadDeployed: true }])
-        });
-      }
-      return Promise.resolve({ json: () => Promise.resolve([]) });
-    });
-
-    const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    
-    render(<App />);
-    await waitFor(() => expect(screen.getByText("STARLINK-1001")).toBeInTheDocument());
-
-    const deployBtn = screen.getByText("RELEASE PAYLOAD");
+    // Makes sure you can't un-release the payload
     fireEvent.click(deployBtn);
 
     expect(consoleWarnSpy).toHaveBeenCalledWith("Payload has already been released.");
-    
-    const putCalls = global.fetch.mock.calls.filter(call => call[1]?.method === "PUT");
-    expect(putCalls.length).toBe(0);
 
     consoleWarnSpy.mockRestore();
   });

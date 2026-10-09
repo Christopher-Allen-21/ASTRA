@@ -32,7 +32,8 @@ services:
     build:
       context: ./Frontend
       args:
-        - VITE_API_URL=${VITE_API_URL}
+        - VITE_API_URL=https://astra-backend.brandonpyle.com
+        - VITE_WS_URL=wss://astra-backend.brandonpyle.com/ws/telemetry
     container_name: react_vite_frontend
     ports:
       - "4001:80"

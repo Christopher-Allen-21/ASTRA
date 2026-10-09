@@ -2,18 +2,27 @@ package com.astra.controller;
 
 import com.astra.model.Satellite;
 import com.astra.service.SatelliteCommandService;
+import com.astra.service.PassPredictionService;
+
+import org.orekit.time.AbsoluteDate;
+
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.time.Instant;
 
 @RestController
 @RequestMapping("/api/satellites/{satelliteId}/commands")
 public class SatelliteCommandController {
 
     private final SatelliteCommandService satelliteCommandService;
+    private final PassPredictionService passPredictionService;
 
     public SatelliteCommandController(
-            SatelliteCommandService satelliteCommandService) {
+            SatelliteCommandService satelliteCommandService,
+            PassPredictionService passPredictionService) {
         this.satelliteCommandService = satelliteCommandService;
+        this.passPredictionService = passPredictionService;
     }
 
     @PutMapping("/altitude")
@@ -60,18 +69,28 @@ public class SatelliteCommandController {
     }
 
     @PutMapping("/deploy-payload")
-    public ResponseEntity<Satellite> deployPayload(@PathVariable Long satelliteId) {
+    public ResponseEntity<?> deployPayload(@PathVariable Long satelliteId, @RequestParam Long groundStationId) {
 
-        return satelliteCommandService.deployPayload(satelliteId)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+        if (!passPredictionService.isSatelliteVisible(satelliteId, groundStationId, Instant.now())) {
+            return ResponseEntity.badRequest().body("Command Failed: Satellite is out of range.");
+        } else {
+            return satelliteCommandService.deployPayload(satelliteId)
+                    .map(ResponseEntity::ok)
+                    .orElse(ResponseEntity.notFound().build());
+        }
+
     }
 
     @PutMapping("/toggle-solar-panels")
-    public ResponseEntity<Satellite> toggleSolarPanels(@PathVariable Long satelliteId) {
+    public ResponseEntity<?> toggleSolarPanels(@PathVariable Long satelliteId, @RequestParam Long groundStationId) {
 
-        return satelliteCommandService.toggleSolarPanels(satelliteId)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+        if (!passPredictionService.isSatelliteVisible(satelliteId, groundStationId, Instant.now())) {
+            return ResponseEntity.badRequest().body("Command Failed: Satellite is out of range.");
+        } else {
+            return satelliteCommandService.toggleSolarPanels(satelliteId)
+                    .map(ResponseEntity::ok)
+                    .orElse(ResponseEntity.notFound().build());
+        }
+
     }
 }
