@@ -44,8 +44,12 @@ public class TelemetryWebSocketHandler extends TextWebSocketHandler {
     }
 
     public void publish(List<OrbitalTelemetry> satellites) {
+        publish(satellites, 1);
+    }
+
+    public void publish(List<OrbitalTelemetry> satellites, int speedMultiplier) {
         if (sessions.isEmpty()) return;
-        var frame = new TelemetryFrame("orbital.telemetry", Instant.now().toString(), List.copyOf(satellites));
+        var frame = new TelemetryFrame("orbital.telemetry", Instant.now().toString(), List.copyOf(satellites), speedMultiplier);
         delivery.execute(() -> broadcast(frame));
     }
 
@@ -81,5 +85,5 @@ public class TelemetryWebSocketHandler extends TextWebSocketHandler {
         sessions.values().forEach(this::disconnect);
     }
 
-    public record TelemetryFrame(String type, String timestamp, List<OrbitalTelemetry> satellites) {}
+    public record TelemetryFrame(String type, String timestamp, List<OrbitalTelemetry> satellites, int speedMultiplier) {}
 }

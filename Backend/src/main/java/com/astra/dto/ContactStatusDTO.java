@@ -8,6 +8,7 @@ import java.time.Instant;
 @Data
 @Builder
 public class ContactStatusDTO {
+    private Instant simulationTime;
     private Long satelliteId;
     private Long groundStationId;
     private boolean currentlyVisible;

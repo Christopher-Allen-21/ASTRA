@@ -12,6 +12,11 @@ function App() {
   const apiUrl = import.meta.env.VITE_API_URL || "https://astra.brandonpyle.com";
   const wsUrl = import.meta.env.VITE_WS_URL || "wss://astra-backend.brandonpyle.com/ws/telemetry";
 
+  const [simulationSpeed, setSimulationSpeed] = useState<number | null>(null);
+  const [speedPending, setSpeedPending] = useState(false);
+  const [speedError, setSpeedError] = useState("");
+  const speedRequestPending = useRef(false);
+
   const [isPaused, setIsPaused] = useState(false);
   const [cesiumViewer, setCesiumViewer] = useState<any>(null);
   const [selectedFeature, setSelectedFeature] = useState<any>(null);
@@ -23,10 +28,12 @@ function App() {
   const [selectedGroundStationId, setSelectedGroundStationId] = useState<any>(null);
 
   const [contactStatus, setContactStatus] = useState<{
+    simulationTime?: string;
     currentlyVisible: boolean;
     nextLos: string | null;
     nextAos: string | null;
   } | null>(null);
+  const contactReceivedAt = useRef(Date.now());
   const [timeLeft, setTimeLeft] = useState('');
   const [isFetching, setIsFetching] = useState(false);
 
@@ -70,6 +77,10 @@ function App() {
 
         // Check for the specific orbital.telemetry payload structure
         if (parsedData.type === "orbital.telemetry" && Array.isArray(parsedData.satellites)) {
+          
+          if (!speedRequestPending.current && [1, 2, 10].includes(parsedData.speedMultiplier)) {
+            setSimulationSpeed(parsedData.speedMultiplier);
+          }
           
           // Sort by ID to ensure the button list order never changes
           const data = parsedData.satellites.sort((a: any, b: any) => a.id - b.id);
@@ -139,7 +150,9 @@ function App() {
       const targetTime = new Date(targetTimeStr).getTime();
 
       const calculateTimeLeft = () => {
-          const now = new Date().getTime();
+          const now = contactStatus.simulationTime
+            ? new Date(contactStatus.simulationTime).getTime() + (Date.now() - contactReceivedAt.current) * (simulationSpeed ?? 1)
+            : Date.now();
           const difference = targetTime - now;
 
           if (difference <= 0) {
@@ -164,7 +177,7 @@ function App() {
 
       // Clear the timer when component unmounts or status changes
       return () => clearInterval(timer);
-  }, [contactStatus]);
+  }, [contactStatus, simulationSpeed]);
 
   // Effect to handle selected entity changes and update the popup position
   useEffect(() => {
@@ -215,12 +228,61 @@ function App() {
     };
   }, [cesiumViewer]);
 
+  useEffect(() => {
+    let active = true;
+
+    fetch(apiUrl + "/api/simulation/speed")
+      .then(response => {
+        if (!response.ok) throw new Error("Unable to load simulation speed");
+        return response.json();
+      })
+      .then(data => { if (active) setSimulationSpeed(data.speedMultiplier); })
+      .catch(error => { if (active) setSpeedError(error.message); });
+    
+      return () => { active = false; };
+  }, [apiUrl]);
+
+  const changeSimulationSpeed = async (multiplier: number) => {
+    speedRequestPending.current = true;
+    setSpeedPending(true);
+    setSpeedError("");
+
+    try {
+      const response = await fetch(apiUrl + "/api/simulation/speed", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ speedMultiplier: multiplier })
+      });
+
+      if (!response.ok) throw new Error("Unable to change simulation speed");
+      
+      const data = await response.json();
+      setSimulationSpeed(data.speedMultiplier);
+    } 
+    catch (error) {
+      setSpeedError(error instanceof Error ? error.message : "Unable to change simulation speed");
+    } 
+    finally {
+      speedRequestPending.current = false;
+      setSpeedPending(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!cesiumViewer || selectedSatelliteId == null) return;
+
+    const satelliteEntity = cesiumViewer.entities.getById(`satellite-${selectedSatelliteId}`);
+    if (satelliteEntity && cesiumViewer.selectedEntity !== satelliteEntity) {
+      cesiumViewer.selectedEntity = satelliteEntity;
+    }
+  }, [cesiumViewer, selectedSatelliteId]);
+
   // Fetch initial status once both IDs are loaded, and refetch if they change
   useEffect(() => {
     if (selectedSatelliteId && selectedGroundStationId) {
       fetchStatus();
     }
-  }, [selectedSatelliteId, selectedGroundStationId]);
+  }, [selectedSatelliteId, selectedGroundStationId, simulationSpeed]);
 
   // Fetch the contact status
   const fetchStatus = async () => {
@@ -231,6 +293,7 @@ function App() {
           if (res.ok) {
               const data = await res.json();
               console.log("Fetched contact status:", data);
+              contactReceivedAt.current = Date.now();
               setContactStatus(data);
           }
       } catch (error) {
@@ -333,8 +396,8 @@ function App() {
           {/* SATELLITES */}
           {satelliteData.map((satellite, index) => (
             <Entity
-              key={satellite.id || `satellite-${index}`}
-              id={satellite.id || `satellite-${index}`}
+              key={`satellite-${satellite.id ?? index}`}
+              id={`satellite-${satellite.id ?? index}`}
               position={Cartesian3.fromDegrees(satellite.longitude, satellite.latitude, satellite.altitude)}
               name={satellite.name || `Satellite ${index + 1}`}
               description={`${"A satellite in "}${satellite.orbitAltitudeType}${" orbit on an "}${satellite.orbitPathType}${" path"}`}
@@ -351,8 +414,8 @@ function App() {
           {/* GROUND STATIONS */}
           {groundStationData.map((station, index) => (
             <Entity
-              key={station.id || `ground-station-${index}`}
-              id={station.id || `ground-station-${index}`}
+              key={`ground-station-${station.id ?? index}`}
+              id={`ground-station-${station.id ?? index}`}
               position={Cartesian3.fromDegrees(station.longitude, station.latitude, station.altitude)}
               name={station.name || `Ground Station ${index + 1}`}
               description={station.description || "A ground station"}
@@ -387,6 +450,21 @@ function App() {
       {/* TELEMETRY DASHBOARD */}
       <div className="absolute top-20 left-4 bottom-10 w-100 z-10 bg-slate-900/80 backdrop-blur-md border border-slate-700 rounded-lg p-5 shadow-lg flex flex-col gap-6">
         
+        <div>
+          <h2 className="text-xs font-bold tracking-widest text-slate-400 mb-3">SIMULATION SPEED</h2>
+          <div className="flex gap-2" role="group" aria-label="Simulation speed">
+            {[1, 2, 10].map(multiplier => (
+              <button key={multiplier} aria-pressed={simulationSpeed === multiplier}
+                disabled={speedPending} onClick={() => changeSimulationSpeed(multiplier)}
+                className={`px-4 py-2 border rounded text-sm disabled:opacity-50 ${simulationSpeed === multiplier ? "bg-blue-900/50 border-blue-400" : "bg-slate-800 border-slate-600"}`}>
+                {multiplier}×
+              </button>
+            ))}
+          </div>
+          {speedPending && <p className="text-xs mt-2" role="status">Updating speed…</p>}
+          {speedError && <p className="text-xs text-red-400 mt-2" role="alert">{speedError}</p>}
+        </div>
+
         {/* ASSETS SECTION */}
         <div>
           <div className="flex justify-between border-b border-slate-700 pb-2 mb-3">
