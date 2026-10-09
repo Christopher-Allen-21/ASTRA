@@ -448,7 +448,7 @@ function App() {
       </div>
 
       {/* TELEMETRY DASHBOARD */}
-      <div className="absolute top-20 left-4 bottom-10 w-100 z-10 bg-slate-900/80 backdrop-blur-md border border-slate-700 rounded-lg p-5 shadow-lg flex flex-col gap-6">
+      <div className="absolute top-20 left-4 bottom-10 w-100 z-10 bg-slate-900/80 backdrop-blur-md border border-slate-700 rounded-lg p-5 shadow-lg flex flex-col gap-6 overflow-y-auto overflow-x-hidden overscroll-contain [&>div]:shrink-0">
         
         <div>
           <h2 className="text-xs font-bold tracking-widest text-slate-400 mb-3">SIMULATION SPEED</h2>
