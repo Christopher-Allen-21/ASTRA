@@ -9,7 +9,7 @@ import { MdLocationPin } from "react-icons/md";
 import PauseButton from "./components/pause-button";
 
 function App() {
-  const apiUrl = import.meta.env.VITE_API_URL || "https://astra.brandonpyle.com";
+  const apiUrl = import.meta.env.VITE_API_URL || "https://astra-backend.brandonpyle.com";
   const wsUrl = import.meta.env.VITE_WS_URL || "wss://astra-backend.brandonpyle.com/ws/telemetry";
 
   const [simulationSpeed, setSimulationSpeed] = useState<number | null>(null);
@@ -53,14 +53,12 @@ function App() {
     if (selectedSat) {
       setPayloadDeployed(selectedSat.payloadDeployed);
       setSolarPanelsDeployed(selectedSat.solarPanelsDeployed);
-      fetchStatus();
     }
   }
 
   // Get fresh data whenever the ground station is switched
   function handleSwitchGroundStation(id: number) {
     setSelectedGroundStationId(id);
-    fetchStatus();
   }
 
   // Connect to WebSocket for live satellite telemetry
