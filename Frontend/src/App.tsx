@@ -448,7 +448,7 @@ function App() {
       </div>
 
       {/* TELEMETRY DASHBOARD */}
-      <div className="absolute top-20 left-4 bottom-10 w-100 z-10 bg-slate-900/80 backdrop-blur-md border border-slate-700 rounded-lg p-5 shadow-lg flex flex-col gap-6">
+      <div className="absolute top-20 left-4 bottom-10 w-100 z-10 bg-slate-900/80 backdrop-blur-md border border-slate-700 rounded-lg p-5 shadow-lg flex flex-col gap-6 overflow-y-auto overflow-x-hidden overscroll-contain [&>div]:shrink-0">
         
         <div>
           <h2 className="text-xs font-bold tracking-widest text-slate-400 mb-3">SIMULATION SPEED</h2>
@@ -562,16 +562,16 @@ function App() {
                   </div>
 
                   <div className="flex items-center gap-3 w-full">
-                    <span className="text-slate-400 font-medium">BATTERY:</span>
-                    <div className="relative flex-1 bg-slate-800 rounded-full h-5 overflow-hidden">                      
+                    <span className="w-20 shrink-0 text-slate-400 font-medium">BATTERY:</span>
+                    <div className="relative flex-1 bg-slate-500 rounded-full h-5 overflow-hidden">
                       <div className="bg-green-400 h-full rounded-full" style={{ width: (activeData.batteryLevel ?? 0) + '%' }}></div>
                       <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-white drop-shadow-md">{activeData.batteryLevel ?? 0}%</span>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-3 w-full">
-                    <span className="text-slate-400 font-medium">FUEL:</span>
-                    <div className="relative flex-1 bg-slate-800 rounded-full h-5 overflow-hidden">                      
+                    <span className="w-20 shrink-0 text-slate-400 font-medium">FUEL:</span>
+                    <div className="relative flex-1 bg-slate-500 rounded-full h-5 overflow-hidden">
                       <div className="bg-green-400 h-full rounded-full" style={{ width: '95%' }}></div>
                       <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-white drop-shadow-md">95%</span>
                     </div>
