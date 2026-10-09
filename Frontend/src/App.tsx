@@ -562,16 +562,16 @@ function App() {
                   </div>
 
                   <div className="flex items-center gap-3 w-full">
-                    <span className="text-slate-400 font-medium">BATTERY:</span>
-                    <div className="relative flex-1 bg-slate-800 rounded-full h-5 overflow-hidden">                      
+                    <span className="w-20 shrink-0 text-slate-400 font-medium">BATTERY:</span>
+                    <div className="relative flex-1 bg-slate-500 rounded-full h-5 overflow-hidden">
                       <div className="bg-green-400 h-full rounded-full" style={{ width: (activeData.batteryLevel ?? 0) + '%' }}></div>
                       <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-white drop-shadow-md">{activeData.batteryLevel ?? 0}%</span>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-3 w-full">
-                    <span className="text-slate-400 font-medium">FUEL:</span>
-                    <div className="relative flex-1 bg-slate-800 rounded-full h-5 overflow-hidden">                      
+                    <span className="w-20 shrink-0 text-slate-400 font-medium">FUEL:</span>
+                    <div className="relative flex-1 bg-slate-500 rounded-full h-5 overflow-hidden">
                       <div className="bg-green-400 h-full rounded-full" style={{ width: '95%' }}></div>
                       <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-white drop-shadow-md">95%</span>
                     </div>
