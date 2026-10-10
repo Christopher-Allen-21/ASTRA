@@ -59,6 +59,9 @@ public class SimulationScheduler {
     }
 
     public boolean setSpeedMultiplier(int multiplier) {
+        if (multiplier != 1 && multiplier != 2 && multiplier != 10) {
+            return false;
+        }
         speedMultiplier = multiplier;
         return true;
     }

@@ -24,60 +24,44 @@ jobs:
         working-directory: ./Frontend
         run: npm test
 
-  # backend-tests:
-  #   runs-on: ubuntu-latest
-  #   container: node:20.13.1
-  #   services:
-  #     mongo:
-  #       image: mongo
-  #       ports:
-  #         - 27017:27017
-  #   steps:
-  #     - name: Checkout code
-  #       uses: actions/checkout@v3
+  backend-tests:
+    runs-on: ubuntu-latest
+    container: node:24.21.0
+    env:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: astra
+    services:
+      postgres:
+        image: postgres:latest
+        ports:
+          - 5432:5432
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
 
-  #     - name: Install dependencies
-  #       working-directory: ./server
-  #       run: npm install
+      - name: Wait for Postgres to be ready
+        run: |
+          until pg_isready -h localhost -p 5432 -U postgres; do
+            echo "Waiting for Postgres..."
+            sleep 2
+          done
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: astra
 
-  #     - name: Create Firebase private key file
-  #       working-directory: ./server
-  #       env:
-  #         FIREBASE_PRIVATE_KEY: ${{ secrets.FIREBASE_PRIVATE_KEY }}
-  #       run: echo "$FIREBASE_PRIVATE_KEY" > firebase_private_key.json
-
-  #     - name: Debug firebase_private_key.json contents
-  #       working-directory: ./server
-  #       run: cat firebase_private_key.json
-
-  #     - name: Create .env file for backend
-  #       working-directory: ./server
-  #       env:
-  #         DB_LOCATION: ${{ secrets.DB_LOCATION }}
-  #         SECRET_ACCESS_KEY: ${{ secrets.SECRET_ACCESS_KEY }}
-  #         FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
-  #         NODE_SERVER_DOMAIN: ${{ secrets.NODE_SERVER_DOMAIN }}
-  #         VITE_SERVER_DOMAIN: ${{ secrets.VITE_SERVER_DOMAIN }}
-  #         ADMIN_EMAILS: ${{ secrets.ADMIN_EMAILS }}
-  #       run: |
-  #         echo "DB_LOCATION=$DB_LOCATION" > .env
-  #         echo "SECRET_ACCESS_KEY=$SECRET_ACCESS_KEY" >> .env
-  #         echo "FIREBASE_PROJECT_ID=$FIREBASE_PROJECT_ID" >> .env
-  #         echo "NODE_SERVER_DOMAIN=$NODE_SERVER_DOMAIN" >> .env
-  #         echo "VITE_SERVER_DOMAIN=$VITE_SERVER_DOMAIN" >> .env
-  #         echo "ADMIN_EMAILS=$ADMIN_EMAILS" >> .env
-
-  #     - name: Debug .env contents
-  #       working-directory: ./server
-  #       run: cat .env
-
-  #     - name: Run tests
-  #       working-directory: ./server
-  #       run: npm test
+      - name: Install dependencies
+        working-directory: ./Backend
+        run: mvn install
+      
+      - name: Run backend tests
+        working-directory: ./Backend
+        run: mvn test
     
   deploy:
     runs-on: self-hosted
-    # needs: [frontend-tests, backend-tests]
+    needs: [frontend-tests, backend-tests]
     steps:
       - name: Checkout code
         uses: actions/checkout@v4

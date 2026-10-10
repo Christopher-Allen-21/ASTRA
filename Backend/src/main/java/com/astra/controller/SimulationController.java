@@ -20,7 +20,7 @@ public class SimulationController {
 
     @PutMapping("/speed")
     public ResponseEntity<?> setSpeed(@RequestBody SpeedState request) {
-        if (request.speedMultiplier() == null || !scheduler.setSpeedMultiplier(request.speedMultiplier())) {
+        if (request == null || request.speedMultiplier() == null || !scheduler.setSpeedMultiplier(request.speedMultiplier())) {
             return ResponseEntity.badRequest().body("speedMultiplier must be 1, 2, or 10");
         }
         return ResponseEntity.ok(request);

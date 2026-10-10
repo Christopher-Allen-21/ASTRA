@@ -52,10 +52,14 @@ psql -h astra-database-1.cluster-cte9ybe73j5t.us-east-1.rds.amazonaws.com -p 543
 ## Automated tests
 
 From `Backend`, run the service and REST regression tests without PostgreSQL or loading `.env`:
-
-```bash
-bash mvnw '-Dtest=SatelliteCommandServiceTest,SatelliteServiceTest,SimulationSchedulerTest,GroundStationContactServiceTest,SatelliteCommandControllerTest,TemperatureRestTest' test
-```
+- Linux/Mac:
+  ```bash
+  bash mvnw test
+  ```
+- Windows:
+  ```bash
+  ./mvnw.cmd test
+  ```
 
 ## Live orbital telemetry over WebSocket
 
