@@ -103,6 +103,11 @@ public class PassPredictionService {
         contactWindowRepository.deleteByLosTimeBefore(Instant.now());
     }
 
+    @Transactional
+    public void deleteAllWindows() {
+        contactWindowRepository.deleteAllInBatch();
+    }
+
     public boolean isSatelliteVisible(Long satelliteId, Long groundStationId, Instant timeToCheck) {
         return contactWindowRepository
                 .findCurrentContactWindow(satelliteId, groundStationId, timeToCheck)

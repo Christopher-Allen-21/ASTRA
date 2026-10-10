@@ -1,7 +1,9 @@
 package com.astra.service;
 
 import com.astra.model.Satellite;
+import com.astra.repository.ContactWindowRepository;
 import com.astra.repository.SatelliteRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.junit.jupiter.api.Test;
 import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
@@ -9,8 +11,10 @@ import static org.mockito.Mockito.*;
 
 class SatelliteServiceTest {
     private final SatelliteRepository repository = mock(SatelliteRepository.class);
+    private final ContactWindowRepository contactWindows = mock(ContactWindowRepository.class);
     private final OrbitalSimulationService orbit = mock(OrbitalSimulationService.class);
-    private final SatelliteService service = new SatelliteService(repository, orbit);
+    private final ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
+    private final SatelliteService service = new SatelliteService(repository, contactWindows, orbit, eventPublisher);
 
     @Test
     void creationInitializesOrbitAfterSavingAndReturnsTemperature() {
@@ -23,6 +27,7 @@ class SatelliteServiceTest {
         order.verify(repository).save(satellite);
         order.verify(orbit).initializeSatellite(satellite);
         order.verify(repository).save(satellite);
+        verify(eventPublisher).publishEvent(any(PassPredictionRefreshRequested.class));
     }
 
     @Test
@@ -55,12 +60,17 @@ class SatelliteServiceTest {
         assertFalse(service.deleteSatellite(1L));
         verify(repository, never()).save(any());
         verify(repository, never()).deleteById(any());
+        verifyNoInteractions(contactWindows, orbit, eventPublisher);
     }
 
     @Test
     void existingSatelliteCanBeDeleted() {
         when(repository.existsById(1L)).thenReturn(true);
         assertTrue(service.deleteSatellite(1L));
-        verify(repository).deleteById(1L);
+        var order = inOrder(contactWindows, repository, orbit, eventPublisher);
+        order.verify(contactWindows).deleteBySatelliteId(1L);
+        order.verify(repository).deleteById(1L);
+        order.verify(orbit).removeSatellite(1L);
+        order.verify(eventPublisher).publishEvent(any(PassPredictionRefreshRequested.class));
     }
 }

@@ -1,6 +1,7 @@
 package com.astra.repository;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import java.util.List;
@@ -13,6 +14,14 @@ import java.util.Optional;
 @Repository
 public interface ContactWindowRepository extends JpaRepository<ContactWindow, Long> {
     void deleteByLosTimeBefore(java.time.Instant instant);
+
+       @Modifying
+       @Query("DELETE FROM ContactWindow cw WHERE cw.satellite.id = :satelliteId")
+       int deleteBySatelliteId(@Param("satelliteId") Long satelliteId);
+
+       @Modifying
+       @Query("DELETE FROM ContactWindow cw WHERE cw.groundStation.id = :groundStationId")
+       int deleteByGroundStationId(@Param("groundStationId") Long groundStationId);
 
     @Query("SELECT cw FROM ContactWindow cw WHERE cw.satellite.id = :satelliteId " +
            "AND cw.groundStation.id = :groundStationId " +

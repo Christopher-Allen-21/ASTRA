@@ -18,6 +18,8 @@ import org.orekit.utils.Constants;
 
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.time.Instant;
 import java.util.List;
@@ -83,13 +85,13 @@ public class SimulationScheduler {
 
     @Scheduled(cron = "0 0 0 * * *") // Runs daily at midnight
     @EventListener(ApplicationReadyEvent.class) // Runs at application startup
-    public void generateDailyPassPredictions() {
+    public synchronized void generateDailyPassPredictions() {
         System.out.println("Starting daily orbit pass predictions");
 
         List<Satellite> satellites = satelliteRepository.findAll();
         List<GroundStation> stations = groundStationService.getAllGroundStations();
 
-        passPredictionService.deletePastWindows();
+        passPredictionService.deleteAllWindows();
 
         for (Satellite satellite : satellites) {
             try {
@@ -103,6 +105,11 @@ public class SimulationScheduler {
         }
 
         System.out.println("Daily orbit pass predictions completed");
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void refreshPredictionsAfterDataChange(PassPredictionRefreshRequested event) {
+        generateDailyPassPredictions();
     }
 
     @Scheduled(fixedRate = 1000) // Runs once a second

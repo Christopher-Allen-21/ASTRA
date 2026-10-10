@@ -98,7 +98,7 @@ class SimulationSchedulerTest {
         
         new SimulationScheduler(repository, orbit, stations, predictions, telemetry).generateDailyPassPredictions();
         
-        verify(predictions).deletePastWindows();
+        verify(predictions).deleteAllWindows();
         verify(predictions).calculateAndSavePasses(any(org.orekit.propagation.Propagator.class), eq(valid), eq(first), eq(24));
         verify(predictions).calculateAndSavePasses(any(org.orekit.propagation.Propagator.class), eq(valid), eq(second), eq(24));
         verifyNoMoreInteractions(predictions);
@@ -118,7 +118,7 @@ class SimulationSchedulerTest {
         
         new SimulationScheduler(repository, orbit, stations, predictions, telemetry).generateDailyPassPredictions();
         
-        verify(predictions).deletePastWindows();
+        verify(predictions).deleteAllWindows();
         verifyNoMoreInteractions(predictions);
         verifyNoInteractions(orbit, telemetry);
     }

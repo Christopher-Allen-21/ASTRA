@@ -88,6 +88,11 @@ public class OrbitalSimulationService {
         return date == null ? Instant.now() : date.toDate(TimeScalesFactory.getUTC()).toInstant();
     }
 
+    public void removeSatellite(Long satelliteId) {
+        propagators.remove(satelliteId);
+        simulationDates.remove(satelliteId);
+    }
+
     public Satellite propagateSatellite(Long satelliteId, double seconds) {
 
         Satellite satellite =
