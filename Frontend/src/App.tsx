@@ -77,8 +77,11 @@ function App() {
   const speedRequestPending = useRef(false);
 
   const [isPaused, setIsPaused] = useState(false);
+  const [showLatLongLines, setShowLatLongLines] = useState(true);
+  const [showOrbitLines, setShowOrbitLines] = useState(true);
   const [cesiumViewer, setCesiumViewer] = useState<any>(null);
   const [selectedFeature, setSelectedFeature] = useState<any>(null);
+  const graticuleRef = useRef<Graticule | null>(null);
   
   const [satelliteData, setSatelliteData] = useState<any[]>([]);
   const [selectedSatelliteId, setSelectedSatelliteId] = useState<any>(null);
@@ -117,16 +120,23 @@ function App() {
         outlineColor: Color.BLACK
       }
     });
+    graticuleRef.current = graticule;
 
     return () => {
+      if (graticuleRef.current === graticule) graticuleRef.current = null;
       if (!graticule.isDestroyed) graticule.destory();
     };
   }, [cesiumViewer]);
 
   useEffect(() => {
+    if (graticuleRef.current) graticuleRef.current.visible = showLatLongLines;
+  }, [cesiumViewer, showLatLongLines]);
+
+  useEffect(() => {
     if (!cesiumViewer) return;
 
     const collection = cesiumViewer.scene.primitives.add(new PolylineCollection());
+    collection.show = showOrbitLines;
     orbitLineCollection.current = collection;
     orbitLines.current.clear();
 
@@ -140,6 +150,10 @@ function App() {
       }
     };
   }, [cesiumViewer]);
+
+  useEffect(() => {
+    if (orbitLineCollection.current) orbitLineCollection.current.show = showOrbitLines;
+  }, [cesiumViewer, showOrbitLines]);
 
   useEffect(() => {
     const collection = orbitLineCollection.current;
@@ -693,7 +707,40 @@ function App() {
             <button className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">IMPLEMENT BURN</button>
             <button className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">DIVERT POWER</button>
             <button className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">DIVERT POWER</button>
-            <PauseButton isPaused={isPaused} onToggle={(next) => setIsPaused(next)} className="px-3 py-1 rounded-full border bg-slate-800 border-slate-600 hover:bg-slate-700" />
+            <div className="relative">
+              <PauseButton
+                isPaused={isPaused}
+                onToggle={(next) => setIsPaused(next)}
+                className="px-3 py-1 rounded-full border bg-slate-800 border-slate-600 hover:bg-slate-700"
+              />
+              {isPaused && (
+                <div
+                  role="dialog"
+                  aria-label="Pause menu"
+                  className="absolute right-0 top-full z-30 mt-2 w-64 border border-slate-600 bg-slate-900 p-4 text-slate-200 shadow-xl"
+                >
+                  <h2 className="mb-3 border-b border-slate-700 pb-2 text-xs font-bold text-slate-400">DISPLAY</h2>
+                  <label className="flex cursor-pointer items-center justify-between py-2 text-sm">
+                    <span>Latitude / longitude</span>
+                    <input
+                      type="checkbox"
+                      checked={showLatLongLines}
+                      onChange={(event) => setShowLatLongLines(event.target.checked)}
+                      className="size-4 accent-gray-400"
+                    />
+                  </label>
+                  <label className="flex cursor-pointer items-center justify-between py-2 text-sm">
+                    <span>Satellite orbit lines</span>
+                    <input
+                      type="checkbox"
+                      checked={showOrbitLines}
+                      onChange={(event) => setShowOrbitLines(event.target.checked)}
+                      className="size-4 accent-cyan-400"
+                    />
+                  </label>
+                </div>
+              )}
+            </div>
           </div>
       </div>
 

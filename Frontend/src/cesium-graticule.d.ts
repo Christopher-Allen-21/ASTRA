@@ -18,6 +18,7 @@ declare module "cesium-graticule" {
   export default class Graticule {
     constructor(viewer: Viewer, options?: GraticuleOptions);
     readonly isDestroyed: boolean;
+    visible: boolean;
     destory(): void;
   }
 }
