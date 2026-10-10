@@ -1,6 +1,7 @@
 package com.astra.service;
 
 import com.astra.dto.OrbitalTelemetry;
+import com.astra.dto.OrbitPathPoint;
 import com.astra.model.Satellite;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -39,7 +40,7 @@ class TelemetryWebSocketHandlerTest {
             satellite.setMass(100.0);
             satellite.setSemiMajorAxis(6778137.0);
             satellite.setTemperature(18.5);
-            var snapshot = OrbitalTelemetry.from(satellite);
+            var snapshot = OrbitalTelemetry.from(satellite, List.of(new OrbitPathPoint(1.0, 2.0, 3.0)));
             satellite.setLatitude(0.0);
             handler.publish(List.of(snapshot), 10);
             var message = ArgumentCaptor.forClass(TextMessage.class);
@@ -57,13 +58,16 @@ class TelemetryWebSocketHandlerTest {
             assertEquals("Test satellite", json.get("satellites").get(0).get("name").asText());
             assertEquals(100.0, json.get("satellites").get(0).get("mass").asDouble());
             assertEquals(6778137.0, json.get("satellites").get(0).get("semiMajorAxis").asDouble());
+            assertTrue(json.get("satellites").get(0).get("orbitPath").isArray());
+            assertEquals(1, json.get("satellites").get(0).get("orbitPath").size());
+            assertEquals(1.0, json.get("satellites").get(0).get("orbitPath").get(0).get("x").asDouble());
             
             var fields = new java.util.HashSet<String>();
             json.get("satellites").get(0).propertyNames().forEach(fields::add);
             assertEquals(java.util.Set.of("id", "name", "mass", "orbitAltitudeType", "orbitPathType",
                     "semiMajorAxis", "eccentricity", "inclination", "argumentOfPerigee", "raan",
                     "meanAnomaly", "latitude", "longitude", "altitude", "velocity", "temperature",
-                    "batteryLevel", "payloadDeployed", "solarPanelsDeployed"), fields);
+                    "batteryLevel", "payloadDeployed", "solarPanelsDeployed", "orbitPath"), fields);
         } finally {
             handler.shutdown();
         }

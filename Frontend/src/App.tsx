@@ -2,12 +2,16 @@ import { useRef, useState, useEffect } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { Viewer, Entity, BillboardGraphics, ModelGraphics } from "resium";
+import Graticule from "cesium-graticule";
 import {
   Cartesian3,
+  Color,
   Ellipsoid,
   EasingFunction,
   HeadingPitchRange,
+  Material,
   Matrix4,
+  PolylineCollection,
   SceneTransforms,
   ScreenSpaceEventType,
   Transforms,
@@ -30,6 +34,9 @@ const PREFERRED_OFF_NADIR_DEG = 35;
 // view direction is allowed to use. <1 keeps the Earth well behind the satellite rather
 // than just barely grazing its edge.
 const EARTH_BACKDROP_MARGIN = 0.6;
+const EMPTY_ORBIT_PATH: Cartesian3[] = [];
+const ORBIT_PATH_COLOR = Color.CYAN.withAlpha(0.35);
+const SELECTED_ORBIT_PATH_COLOR = Color.CYAN.withAlpha(0.8);
 
 /**
  * Computes how far the camera may tilt away from nadir (straight down at Earth's center)
@@ -75,6 +82,9 @@ function App() {
   
   const [satelliteData, setSatelliteData] = useState<any[]>([]);
   const [selectedSatelliteId, setSelectedSatelliteId] = useState<any>(null);
+  const orbitPathCache = useRef(new Map<number, Cartesian3[]>());
+  const orbitLines = useRef(new Map<number, any>());
+  const orbitLineCollection = useRef<PolylineCollection | null>(null);
 
   const [groundStationData, setGroundStationData] = useState<any[]>([]);
   const [selectedGroundStationId, setSelectedGroundStationId] = useState<any>(null);
@@ -95,6 +105,79 @@ function App() {
   const popupRef = useRef<HTMLDivElement | null>(null);
 
   const JSCPin = `data:image/svg+xml,${encodeURIComponent(renderToStaticMarkup(<MdLocationPin color="#00c950" />))}`;
+
+  useEffect(() => {
+    if (!cesiumViewer) return;
+
+    const graticule = new Graticule(cesiumViewer, {
+      color: Color.GRAY.withAlpha(0.55),
+      meridians: false,
+      labelOptions: {
+        fillColor: Color.GRAY,
+        outlineColor: Color.BLACK
+      }
+    });
+
+    return () => {
+      if (!graticule.isDestroyed) graticule.destory();
+    };
+  }, [cesiumViewer]);
+
+  useEffect(() => {
+    if (!cesiumViewer) return;
+
+    const collection = cesiumViewer.scene.primitives.add(new PolylineCollection());
+    orbitLineCollection.current = collection;
+    orbitLines.current.clear();
+
+    return () => {
+      if (orbitLineCollection.current === collection) {
+        orbitLineCollection.current = null;
+        orbitLines.current.clear();
+      }
+      if (!cesiumViewer.isDestroyed()) {
+        cesiumViewer.scene.primitives.remove(collection);
+      }
+    };
+  }, [cesiumViewer]);
+
+  useEffect(() => {
+    const collection = orbitLineCollection.current;
+    if (!collection) return;
+
+    const satellitesWithPaths = new Set<number>();
+
+    satelliteData.forEach(satellite => {
+      if (!satellite.orbitPath || satellite.orbitPath.length < 2) return;
+
+      const satelliteId = satellite.id as number;
+      satellitesWithPaths.add(satelliteId);
+      let line = orbitLines.current.get(satelliteId);
+
+      if (!line) {
+        line = collection.add({
+          positions: satellite.orbitPath,
+          width: satelliteId === selectedSatelliteId ? 2.5 : 1.5,
+          material: Material.fromType(Material.ColorType, {
+            color: satelliteId === selectedSatelliteId ? SELECTED_ORBIT_PATH_COLOR : ORBIT_PATH_COLOR
+          }),
+          id: `orbit-${satelliteId}`
+        });
+        orbitLines.current.set(satelliteId, line);
+      } else if (line.width !== (satelliteId === selectedSatelliteId ? 2.5 : 1.5)) {
+        const selected = satelliteId === selectedSatelliteId;
+        line.width = selected ? 2.5 : 1.5;
+        line.material.uniforms.color = selected ? SELECTED_ORBIT_PATH_COLOR : ORBIT_PATH_COLOR;
+      }
+    });
+
+    orbitLines.current.forEach((line, satelliteId) => {
+      if (!satellitesWithPaths.has(satelliteId)) {
+        collection.remove(line);
+        orbitLines.current.delete(satelliteId);
+      }
+    });
+  }, [satelliteData, selectedSatelliteId, cesiumViewer]);
 
   // Get fresh data whenever the satellite is switched
   function handleSwitchSatellite(id: number) {
@@ -133,7 +216,23 @@ function App() {
           }
           
           // Sort by ID to ensure the button list order never changes
-          const data = parsedData.satellites.sort((a: any, b: any) => a.id - b.id);
+          const data = parsedData.satellites
+            .sort((a: any, b: any) => a.id - b.id)
+            .map((satellite: any) => {
+              let orbitPath = orbitPathCache.current.get(satellite.id);
+              const receivedOrbitPath = Array.isArray(satellite.orbitPath)
+                ? satellite.orbitPath.map((point: { x: number; y: number; z: number }) =>
+                  new Cartesian3(point.x, point.y, point.z)
+                )
+                : undefined;
+
+              if (!orbitPath && receivedOrbitPath && receivedOrbitPath.length > 1) {
+                orbitPath = receivedOrbitPath;
+                orbitPathCache.current.set(satellite.id, receivedOrbitPath);
+              }
+
+              return { ...satellite, orbitPath: orbitPath ?? EMPTY_ORBIT_PATH };
+            });
           
           setSatelliteData(data);
 
@@ -479,7 +578,7 @@ function App() {
 
   const releasePayload = async () => {
     if (payloadDeployed) {
-      console.warn("Payload has already been released.");
+      window.alert("Payload has already been released.");
       return;
     }
     console.log("Releasing payload...");
@@ -546,20 +645,20 @@ function App() {
         >
           {/* SATELLITES */}
           {satelliteData.map((satellite, index) => (
-            <Entity
-              key={`satellite-${satellite.id ?? index}`}
-              id={`satellite-${satellite.id ?? index}`}
-              position={Cartesian3.fromDegrees(satellite.longitude, satellite.latitude, satellite.altitude)}
-              name={satellite.name || `Satellite ${index + 1}`}
-              description={`${"A satellite in "}${satellite.orbitAltitudeType}${" orbit on an "}${satellite.orbitPathType}${" path"}`}
-            >
-              <ModelGraphics
-                uri="/3D Models/AcrimSAT-A.glb"
-                minimumPixelSize={64}
-                maximumScale={100000}
-                scale={2000}
-              />
-            </Entity>
+              <Entity
+                key={`satellite-${satellite.id ?? index}`}
+                id={`satellite-${satellite.id ?? index}`}
+                position={Cartesian3.fromDegrees(satellite.longitude, satellite.latitude, satellite.altitude)}
+                name={satellite.name || `Satellite ${index + 1}`}
+                description={`${"A satellite in "}${satellite.orbitAltitudeType}${" orbit on an "}${satellite.orbitPathType}${" path"}`}
+              >
+                <ModelGraphics
+                  uri="/3D Models/AcrimSAT-A.glb"
+                  minimumPixelSize={64}
+                  maximumScale={100000}
+                  scale={2000}
+                />
+              </Entity>
           ))}
 
           {/* GROUND STATIONS */}

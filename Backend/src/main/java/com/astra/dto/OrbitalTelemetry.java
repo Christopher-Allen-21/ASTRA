@@ -1,5 +1,7 @@
 package com.astra.dto;
 
+import java.util.List;
+
 import com.astra.model.Satellite;
 import com.astra.model.OrbitAltitudeType;
 import com.astra.model.OrbitPathType;
@@ -23,9 +25,14 @@ public record OrbitalTelemetry(
     Double temperature, // Celsius
     Double batteryLevel, // percent
     Boolean payloadDeployed,
-    Boolean solarPanelsDeployed) {
+    Boolean solarPanelsDeployed,
+    List<OrbitPathPoint> orbitPath) {
 
     public static OrbitalTelemetry from(Satellite satellite) {
+        return from(satellite, List.of());
+    }
+
+    public static OrbitalTelemetry from(Satellite satellite, List<OrbitPathPoint> orbitPath) {
         return new OrbitalTelemetry(
                 satellite.getId(), 
                 satellite.getName(), 
@@ -44,8 +51,9 @@ public record OrbitalTelemetry(
                 satellite.getVelocity(), 
                 satellite.getTemperature(), 
                 satellite.getBatteryLevel(),
-                satellite.getPayloadDeployed(), 
-                satellite.getSolarPanelsDeployed()
+                satellite.getPayloadDeployed(),
+                satellite.getSolarPanelsDeployed(),
+                List.copyOf(orbitPath)
             );
     }
 }

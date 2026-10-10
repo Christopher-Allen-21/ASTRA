@@ -25,6 +25,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.ArrayList;
 import com.astra.dto.OrbitalTelemetry;
+import com.astra.dto.OrbitPathPoint;
 
 @Service
 public class SimulationScheduler {
@@ -123,7 +124,14 @@ public class SimulationScheduler {
 
             try {
                 Satellite updatedSat = orbitalSimulationService.propagateSatellite(satellite.getId(), tickSpeed);
-                updates.add(OrbitalTelemetry.from(updatedSat));
+                List<OrbitPathPoint> orbitPath;
+                try {
+                    orbitPath = orbitalSimulationService.getOrbitPath(updatedSat.getId());
+                } catch (Exception e) {
+                    System.err.println("Failed to calculate orbit path for satellite " + updatedSat.getId() + ": " + e.getMessage());
+                    orbitPath = List.of();
+                }
+                updates.add(OrbitalTelemetry.from(updatedSat, orbitPath));
             } 
             catch (Exception e) {
                 System.err.println("Failed to propagate satellite " + satellite.getId() + " (" + satellite.getName() + "): " + e.getMessage());

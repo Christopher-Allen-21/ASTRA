@@ -2,6 +2,7 @@ package com.astra.service;
 
 import com.astra.model.Satellite;
 import com.astra.repository.SatelliteRepository;
+import com.astra.dto.OrbitPathPoint;
 
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
 
@@ -22,17 +23,22 @@ import org.orekit.utils.IERSConventions;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class OrbitalSimulationService {
+    private static final int ORBIT_PATH_SEGMENTS = 120;
 
     private final SatelliteRepository satelliteRepository;
 
     private final Map<Long, KeplerianPropagator> propagators = new ConcurrentHashMap<>();
 
     private final Map<Long, AbsoluteDate> simulationDates = new ConcurrentHashMap<>();
+
+    private final Map<Long, List<OrbitPathPoint>> orbitPaths = new ConcurrentHashMap<>();
 
     public OrbitalSimulationService(SatelliteRepository satelliteRepository) {
         this.satelliteRepository = satelliteRepository;
@@ -73,6 +79,7 @@ public class OrbitalSimulationService {
         simulationDates.put(satellite.getId(), initialDate);
 
         updateSatelliteState(satellite, propagator, initialDate);
+        orbitPaths.put(satellite.getId(), calculateOrbitPath(propagator, initialDate));
     }
 
     public org.orekit.propagation.analytical.KeplerianPropagator getPropagator(Long satelliteId) {
@@ -91,6 +98,29 @@ public class OrbitalSimulationService {
     public void removeSatellite(Long satelliteId) {
         propagators.remove(satelliteId);
         simulationDates.remove(satelliteId);
+        orbitPaths.remove(satelliteId);
+    }
+
+    public List<OrbitPathPoint> getOrbitPath(Long satelliteId) {
+        return orbitPaths.getOrDefault(satelliteId, List.of());
+    }
+
+    private List<OrbitPathPoint> calculateOrbitPath(KeplerianPropagator propagator, AbsoluteDate currentDate) {
+        SpacecraftState currentState = propagator.propagate(currentDate);
+        double orbitalPeriod = currentState.getOrbit().getKeplerianPeriod();
+        Frame inertialFrame = FramesFactory.getEME2000();
+        Frame earthFrame = FramesFactory.getITRF(IERSConventions.IERS_2010, true);
+        var inertialToEarthFixed = inertialFrame.getTransformTo(earthFrame, currentDate);
+        List<OrbitPathPoint> points = new ArrayList<>(ORBIT_PATH_SEGMENTS + 1);
+
+        for (int index = 0; index <= ORBIT_PATH_SEGMENTS; index++) {
+            AbsoluteDate sampleDate = currentDate.shiftedBy(orbitalPeriod * index / ORBIT_PATH_SEGMENTS);
+            Vector3D inertialPosition = propagator.propagate(sampleDate).getPosition(inertialFrame);
+            Vector3D position = inertialToEarthFixed.transformPosition(inertialPosition);
+            points.add(new OrbitPathPoint(position.getX(), position.getY(), position.getZ()));
+        }
+
+        return List.copyOf(points);
     }
 
     public Satellite propagateSatellite(Long satelliteId, double seconds) {
