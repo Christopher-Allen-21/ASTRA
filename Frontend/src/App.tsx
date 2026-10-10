@@ -2,11 +2,63 @@ import { useRef, useState, useEffect } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { Viewer, Entity, BillboardGraphics, ModelGraphics } from "resium";
-import { Cartesian3, EasingFunction, HeadingPitchRange, SceneTransforms, Math as CesiumMath } from "cesium";
+import {
+  Cartesian3,
+  Ellipsoid,
+  EasingFunction,
+  HeadingPitchRange,
+  Matrix4,
+  SceneTransforms,
+  ScreenSpaceEventType,
+  Transforms,
+  Math as CesiumMath
+} from "cesium";
 import "cesium/Build/Cesium/Widgets/widgets.css";
 
 import { MdLocationPin } from "react-icons/md";
 import PauseButton from "./components/pause-button";
+
+// Distance the camera sits from a tracked satellite (meters)
+const SATELLITE_VIEW_RANGE = 14_000_000;
+
+// Preferred tilt away from straight-down (nadir), in degrees. This gives a slightly
+// angled view instead of a perfectly top-down one, but it is automatically reduced
+// for high orbits so the Earth always stays behind the satellite.
+const PREFERRED_OFF_NADIR_DEG = 35;
+
+// Fraction of the Earth's apparent angular radius (as seen from the satellite) that the
+// view direction is allowed to use. <1 keeps the Earth well behind the satellite rather
+// than just barely grazing its edge.
+const EARTH_BACKDROP_MARGIN = 0.6;
+
+/**
+ * Computes how far the camera may tilt away from nadir (straight down at Earth's center)
+ * while still guaranteeing that the Earth is directly behind the satellite in the view.
+ *
+ * The camera looks from outside the satellite, through the satellite, and onward. From the
+ * satellite's point of view, the Earth is a disc of angular radius asin(R / r) centered on
+ * nadir. The line of sight continues into that disc only if the angle between the viewing
+ * direction and nadir is smaller than asin(R / r).
+ *   - LEO (~7,000 km radius): Earth disc is ~70° wide, so large tilts are fine.
+ *   - GEO (~42,164 km radius): Earth disc is only ~8.7° wide, so the tilt must be tiny.
+ */
+function getOffNadirAngle(satellitePosition: Cartesian3): number {
+  const earthRadius = Ellipsoid.WGS84.minimumRadius; // conservative (polar) radius
+  const satelliteRadius = Cartesian3.magnitude(satellitePosition);
+
+  // If the satellite is at/below the surface, just look straight down.
+  if (satelliteRadius <= earthRadius) return 0;
+
+  const earthAngularRadius = Math.asin(earthRadius / satelliteRadius);
+  const maxAngle = earthAngularRadius * EARTH_BACKDROP_MARGIN;
+  const preferredAngle = CesiumMath.toRadians(PREFERRED_OFF_NADIR_DEG);
+
+  // Never use exactly 0 (looking exactly along the frame's Z axis makes the camera's
+  // right/up vectors degenerate).
+  const minAngle = CesiumMath.toRadians(2);
+
+  return Math.max(minAngle, Math.min(preferredAngle, maxAngle));
+}
 
 function App() {
   const apiUrl = import.meta.env.VITE_API_URL || "https://astra-backend.brandonpyle.com";
@@ -177,22 +229,89 @@ function App() {
       return () => clearInterval(timer);
   }, [contactStatus, simulationSpeed]);
 
-  // Effect to handle selected entity changes and update the popup position
+  // Effect to handle selected entity changes, camera tracking, and the popup position
   useEffect(() => {
     if (!cesiumViewer) return;
 
+    const camera = cesiumViewer.camera;
+
+    // Double-clicking an entity makes Cesium set viewer.trackedEntity, which would fight with
+    // the custom satellite tracking below. We handle all tracking ourselves, so disable it.
+    cesiumViewer.screenSpaceEventHandler.removeInputAction(ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
+
+    // The satellite the camera is currently locked onto (null while flying or when nothing is tracked)
+    let trackedSatellite: any = null;
+    const enuScratch = new Matrix4();
+    const positionScratch = new Cartesian3();
+
+    // Release any camera lock, keeping the camera exactly where it is in world space
+    const releaseCamera = () => {
+      trackedSatellite = null;
+      camera.lookAtTransform(Matrix4.IDENTITY);
+    };
+
     const onSelectedEntityChanged = (entity: any) => {
+      // Always drop any previous lock first so flyTo can move the camera freely
+      cesiumViewer.trackedEntity = undefined;
+      releaseCamera();
+
       if (entity && entity.position) {
+        const isSatellite = typeof entity.id === "string" && entity.id.startsWith("satellite-");
         setSelectedFeature({
           name: entity.name,
           description: entity.description ? entity.description.getValue(cesiumViewer.clock.currentTime) : ""
         });
 
-        cesiumViewer.flyTo(entity, {
+        // --- Camera setup ---
+        // For satellites we work in the satellite's local East-North-Up (ENU) frame, where Up
+        // is radially away from Earth's center. The camera sits "above" the satellite
+        // (radially outward) and is tilted by a small off-nadir angle toward the north. The
+        // view ray then passes through the satellite and continues into the Earth's disc, so
+        // Earth is always the backdrop. The tilt is limited based on the satellite's orbit
+        // radius (see getOffNadirAngle), which makes this work for high orbits too.
+        let targetPitch = CesiumMath.toRadians(-45);
+        let targetRange = 900_000;
+        let offNadir = 0;
+
+        if (isSatellite) {
+          const satellitePosition = entity.position.getValue(cesiumViewer.clock.currentTime);
+          offNadir = satellitePosition ? getOffNadirAngle(satellitePosition) : CesiumMath.toRadians(PREFERRED_OFF_NADIR_DEG);
+
+          // Pitch is measured from the horizon: -90° = straight down at Earth's center.
+          targetPitch = -(CesiumMath.PI_OVER_TWO - offNadir);
+          targetRange = SATELLITE_VIEW_RANGE;
+        }
+
+        const flight = cesiumViewer.flyTo(entity, {
           duration: 3,
           easingFunction: EasingFunction.QUADRATIC_IN,
-          offset: new HeadingPitchRange(0, CesiumMath.toRadians(-45), 900000)
+          offset: new HeadingPitchRange(0, targetPitch, targetRange)
         });
+
+        if (isSatellite) {
+          void flight.then((completed: boolean) => {
+            // Bail if the flight was cancelled or the user selected something else meanwhile
+            if (!completed || cesiumViewer.selectedEntity !== entity) return;
+
+            const position = entity.position.getValue(cesiumViewer.clock.currentTime, positionScratch);
+            if (!position) return;
+
+            // Camera offset FROM the satellite in its local ENU frame:
+            //   East  (x): 0                         -> heading 0 (looking North)
+            //   North (y): -range * sin(offNadir)    -> camera sits slightly south of the satellite
+            //   Up    (z):  range * cos(offNadir)    -> camera sits above the satellite
+            // This is the same pose the flight just ended at, so there is no visible jump.
+            const offset = new Cartesian3(
+              0,
+              -targetRange * Math.sin(offNadir),
+              targetRange * Math.cos(offNadir)
+            );
+
+            Transforms.eastNorthUpToFixedFrame(position, Ellipsoid.WGS84, enuScratch);
+            camera.lookAtTransform(enuScratch, offset);
+            trackedSatellite = entity;
+          });
+        }
       } else {
         setSelectedFeature(null);
       }
@@ -201,6 +320,29 @@ function App() {
     cesiumViewer.selectedEntityChanged.addEventListener(onSelectedEntityChanged);
 
     const onPreRender = () => {
+      // --- Camera tracking ---
+      // Cesium's built-in trackedEntity/viewFrom re-derives its reference frame from the
+      // entity's velocity, which changes as the satellite moves (and as its position is
+      // replaced by each telemetry update). That made the camera swing off to the side and
+      // lose the Earth, especially for high orbits. Instead we always use the satellite's
+      // ENU frame, whose "Up" axis is radial, so the Earth stays directly behind the
+      // satellite no matter how it moves.
+      //
+      // camera.position is expressed in the camera's current reference frame (the ENU frame
+      // from the previous frame), so reading it gives us the local offset, including any
+      // orbiting/zooming the user has done. We then re-anchor that same offset to the
+      // satellite's new position.
+      if (trackedSatellite && trackedSatellite.position) {
+        const position = trackedSatellite.position.getValue(cesiumViewer.clock.currentTime, positionScratch);
+
+        if (position) {
+          const localOffset = Cartesian3.clone(camera.position);
+          Transforms.eastNorthUpToFixedFrame(position, Ellipsoid.WGS84, enuScratch);
+          camera.lookAtTransform(enuScratch, localOffset);
+        }
+      }
+
+      // --- Popup positioning ---
       if (cesiumViewer.selectedEntity && popupRef.current) {
         const position = cesiumViewer.selectedEntity.position.getValue(cesiumViewer.clock.currentTime);
 
@@ -223,6 +365,10 @@ function App() {
     return () => {
       cesiumViewer.selectedEntityChanged.removeEventListener(onSelectedEntityChanged);
       cesiumViewer.scene.preRender.removeEventListener(onPreRender);
+
+      if (!cesiumViewer.isDestroyed()) {
+        releaseCamera();
+      }
     };
   }, [cesiumViewer]);
 
@@ -266,13 +412,20 @@ function App() {
     }
   };
 
+  // Select the satellite entity in Cesium whenever the selected satellite changes
+  // (selecting it triggers the camera flight + tracking in the effect above)
   useEffect(() => {
-    if (!cesiumViewer || selectedSatelliteId == null) return;
+    if (!cesiumViewer) return;
+
+    if (selectedSatelliteId == null) return;
 
     const satelliteEntity = cesiumViewer.entities.getById(`satellite-${selectedSatelliteId}`);
-    if (satelliteEntity && cesiumViewer.selectedEntity !== satelliteEntity) {
+    if (!satelliteEntity) return;
+
+    if (cesiumViewer.selectedEntity !== satelliteEntity) {
       cesiumViewer.selectedEntity = satelliteEntity;
     }
+
   }, [cesiumViewer, selectedSatelliteId]);
 
   // Fetch initial status once both IDs are loaded, and refetch if they change
@@ -483,6 +636,7 @@ function App() {
             </div>
           </div>
           <div className="grid grid-cols-2 gap-8">
+            
             {/* Ground Stations */}
             <div className="flex flex-col gap-4">
               {groundStationData.map((data, index) => {
