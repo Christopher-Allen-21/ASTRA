@@ -22,6 +22,12 @@ vi.mock("resium", () => ({
 
 vi.mock("cesium", () => ({
   Cartesian3: { fromDegrees: vi.fn() },
+  Color: {
+    CYAN: { withAlpha: vi.fn(alpha => ({ alpha })) },
+    GRAY: { withAlpha: vi.fn(alpha => ({ alpha })) },
+    BLACK: { withAlpha: vi.fn(alpha => ({ alpha })) },
+    TRANSPARENT: { withAlpha: vi.fn(alpha => ({ alpha })) }
+  },
   EasingFunction: { QUADRATIC_IN: "QUADRATIC_IN" },
   HeadingPitchRange: vi.fn(),
   SceneTransforms: { worldToWindowCoordinates: vi.fn() },
@@ -205,7 +211,7 @@ describe("App Component - Astra Mission Control", () => {
   test("API is called and dashboard updates when DEPLOY PAYLOAD is clicked", async () => {
     render(<App />);
 
-    const consoleWarnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
 
     await waitFor(() => expect(screen.getByText("STARLINK-1001")).toBeInTheDocument());
 
@@ -226,8 +232,8 @@ describe("App Component - Astra Mission Control", () => {
     // Makes sure you can't un-release the payload
     fireEvent.click(deployBtn);
 
-    expect(consoleWarnSpy).toHaveBeenCalledWith("Payload has already been released.");
+    expect(alertSpy).toHaveBeenCalledWith("Payload has already been released.");
 
-    consoleWarnSpy.mockRestore();
+    alertSpy.mockRestore();
   });
 });
