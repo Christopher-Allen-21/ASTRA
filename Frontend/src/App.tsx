@@ -1,22 +1,12 @@
 import { useRef, useState, useEffect } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { createPortal } from "react-dom";
+
+import CreateSatellite from "./pages/CreateSatellite";
 
 import { Viewer, Entity, BillboardGraphics, ModelGraphics } from "resium";
 import Graticule from "cesium-graticule";
-import {
-  Cartesian3,
-  Color,
-  Ellipsoid,
-  EasingFunction,
-  HeadingPitchRange,
-  Material,
-  Matrix4,
-  PolylineCollection,
-  SceneTransforms,
-  ScreenSpaceEventType,
-  Transforms,
-  Math as CesiumMath
-} from "cesium";
+import { Cartesian3, Color, Ellipsoid, EasingFunction, HeadingPitchRange, Material, Matrix4, PolylineCollection, SceneTransforms, ScreenSpaceEventType, Transforms, Math as CesiumMath } from "cesium";
 import "cesium/Build/Cesium/Widgets/widgets.css";
 
 import { MdLocationPin } from "react-icons/md";
@@ -67,7 +57,7 @@ function getOffNadirAngle(satellitePosition: Cartesian3): number {
   return Math.max(minAngle, Math.min(preferredAngle, maxAngle));
 }
 
-function App() {
+function MissionControl() {
   const apiUrl = import.meta.env.VITE_API_URL || "https://astra-backend.brandonpyle.com";
   const wsUrl = import.meta.env.VITE_WS_URL || "wss://astra-backend.brandonpyle.com/ws/telemetry";
 
@@ -82,7 +72,7 @@ function App() {
   const [cesiumViewer, setCesiumViewer] = useState<any>(null);
   const [selectedFeature, setSelectedFeature] = useState<any>(null);
   const graticuleRef = useRef<Graticule | null>(null);
-  
+
   const [satelliteData, setSatelliteData] = useState<any[]>([]);
   const [selectedSatelliteId, setSelectedSatelliteId] = useState<any>(null);
   const orbitPathCache = useRef(new Map<number, Cartesian3[]>());
@@ -224,11 +214,11 @@ function App() {
 
         // Check for the specific orbital.telemetry payload structure
         if (parsedData.type === "orbital.telemetry" && Array.isArray(parsedData.satellites)) {
-          
+
           if (!speedRequestPending.current && [1, 2, 10].includes(parsedData.speedMultiplier)) {
             setSimulationSpeed(parsedData.speedMultiplier);
           }
-          
+
           // Sort by ID to ensure the button list order never changes
           const data = parsedData.satellites
             .sort((a: any, b: any) => a.id - b.id)
@@ -247,7 +237,7 @@ function App() {
 
               return { ...satellite, orbitPath: orbitPath ?? EMPTY_ORBIT_PATH };
             });
-          
+
           setSatelliteData(data);
 
           // Initialize defaults only if a satellite hasn't been selected yet
@@ -279,7 +269,7 @@ function App() {
       ws.close();
     };
   }, [wsUrl]);
-  
+
   // Get ground station data from the API
   useEffect(() => {
     fetch(apiUrl + "/api/ground-stations")
@@ -300,46 +290,46 @@ function App() {
 
   // Calculate the countdown timer for the next LOS or AOS based on the current contact status
   useEffect(() => {
-      if (!contactStatus) return;
+    if (!contactStatus) return;
 
-      // Check if we are counting down to the next LOS or AOS
-      const targetTimeStr = contactStatus.currentlyVisible ? contactStatus.nextLos : contactStatus.nextAos;
-      
-      if (!targetTimeStr) {
-          setTimeLeft("No upcoming passes scheduled");
-          return;
+    // Check if we are counting down to the next LOS or AOS
+    const targetTimeStr = contactStatus.currentlyVisible ? contactStatus.nextLos : contactStatus.nextAos;
+
+    if (!targetTimeStr) {
+      setTimeLeft("No upcoming passes scheduled");
+      return;
+    }
+
+    const targetTime = new Date(targetTimeStr).getTime();
+
+    const calculateTimeLeft = () => {
+      const now = contactStatus.simulationTime
+        ? new Date(contactStatus.simulationTime).getTime() + (Date.now() - contactReceivedAt.current) * (simulationSpeed ?? 1)
+        : Date.now();
+      const difference = targetTime - now;
+
+      if (difference <= 0) {
+        // When time is up, fetch the new status from the backend.
+        fetchStatus();
+        return "00:00:00";
       }
 
-      const targetTime = new Date(targetTimeStr).getTime();
+      // Math to format HH:MM:SS
+      const hours = Math.floor(difference / (1000 * 60 * 60)).toString().padStart(2, '0');
+      const minutes = Math.floor((difference % (1000 * 60 * 60)) / (1000 * 60)).toString().padStart(2, '0');
+      const seconds = Math.floor((difference % (1000 * 60)) / 1000).toString().padStart(2, '0');
 
-      const calculateTimeLeft = () => {
-          const now = contactStatus.simulationTime
-            ? new Date(contactStatus.simulationTime).getTime() + (Date.now() - contactReceivedAt.current) * (simulationSpeed ?? 1)
-            : Date.now();
-          const difference = targetTime - now;
+      return `${hours}:${minutes}:${seconds}`;
+    };
 
-          if (difference <= 0) {
-              // When time is up, fetch the new status from the backend.
-              fetchStatus(); 
-              return "00:00:00";
-          }
-
-          // Math to format HH:MM:SS
-          const hours = Math.floor(difference / (1000 * 60 * 60)).toString().padStart(2, '0');
-          const minutes = Math.floor((difference % (1000 * 60 * 60)) / (1000 * 60)).toString().padStart(2, '0');
-          const seconds = Math.floor((difference % (1000 * 60)) / 1000).toString().padStart(2, '0');
-
-          return `${hours}:${minutes}:${seconds}`;
-      };
-
-      // Run the calculation immediately, then every 1 second
+    // Run the calculation immediately, then every 1 second
+    setTimeLeft(calculateTimeLeft());
+    const timer = setInterval(() => {
       setTimeLeft(calculateTimeLeft());
-      const timer = setInterval(() => {
-          setTimeLeft(calculateTimeLeft());
-      }, 1000);
+    }, 1000);
 
-      // Clear the timer when component unmounts or status changes
-      return () => clearInterval(timer);
+    // Clear the timer when component unmounts or status changes
+    return () => clearInterval(timer);
   }, [contactStatus, simulationSpeed]);
 
   // Effect to handle selected entity changes, camera tracking, and the popup position
@@ -495,8 +485,8 @@ function App() {
       })
       .then(data => { if (active) setSimulationSpeed(data.speedMultiplier); })
       .catch(error => { if (active) setSpeedError(error.message); });
-    
-      return () => { active = false; };
+
+    return () => { active = false; };
   }, [apiUrl]);
 
   const changeSimulationSpeed = async (multiplier: number) => {
@@ -512,13 +502,13 @@ function App() {
       });
 
       if (!response.ok) throw new Error("Unable to change simulation speed");
-      
+
       const data = await response.json();
       setSimulationSpeed(data.speedMultiplier);
-    } 
+    }
     catch (error) {
       setSpeedError(error instanceof Error ? error.message : "Unable to change simulation speed");
-    } 
+    }
     finally {
       speedRequestPending.current = false;
       setSpeedPending(false);
@@ -550,32 +540,32 @@ function App() {
 
   // Fetch the contact status
   const fetchStatus = async () => {
-      console.log("Fetching contact status...");
-      setIsFetching(true);
-      try {
-          const res = await fetch(apiUrl + `/api/contacts/status?satelliteId=${selectedSatelliteId}&groundStationId=${selectedGroundStationId}`);
-          if (res.ok) {
-              const data = await res.json();
-              console.log("Fetched contact status:", data);
-              contactReceivedAt.current = Date.now();
-              setContactStatus(data);
-          }
-      } catch (error) {
-          console.error("Failed to fetch contact status", error);
+    console.log("Fetching contact status...");
+    setIsFetching(true);
+    try {
+      const res = await fetch(apiUrl + `/api/contacts/status?satelliteId=${selectedSatelliteId}&groundStationId=${selectedGroundStationId}`);
+      if (res.ok) {
+        const data = await res.json();
+        console.log("Fetched contact status:", data);
+        contactReceivedAt.current = Date.now();
+        setContactStatus(data);
       }
-      setIsFetching(false);
+    } catch (error) {
+      console.error("Failed to fetch contact status", error);
+    }
+    setIsFetching(false);
   };
 
   const toggleSolarPanels = async () => {
     console.log("Toggling solar panels...");
-    
+
     const response = await fetch(apiUrl + `/api/satellites/${selectedSatelliteId}/commands/toggle-solar-panels?groundStationId=${selectedGroundStationId}`, {
       method: "PUT",
       headers: {
         'content-type': 'application/json'
       }
     });
-    
+
     if (!response.ok) {
       alert(await response.text())
       console.error("Failed to toggle solar panels:", response.statusText, await response.text());
@@ -596,14 +586,14 @@ function App() {
       return;
     }
     console.log("Releasing payload...");
-    
+
     const response = await fetch(apiUrl + `/api/satellites/${selectedSatelliteId}/commands/deploy-payload?groundStationId=${selectedGroundStationId}`, {
       method: "PUT",
       headers: {
         'content-type': 'application/json'
       }
     });
-    
+
     if (!response.ok) {
       alert(await response.text())
       console.error("Failed to release payload:", response.statusText, await response.text());
@@ -616,7 +606,7 @@ function App() {
 
   return (
     <div className="relative w-screen h-screen overflow-hidden bg-black text-slate-200 font-sans">
-      
+
       {/* PIN INFO POPUP */}
       {selectedFeature && (
         <div
@@ -638,7 +628,7 @@ function App() {
 
       {/* CESIUM OBJECTS */}
       <div className="absolute inset-0 z-0">
-        <Viewer 
+        <Viewer
           full
           // Callback Ref to safely grab the viewer element once Resium mounts it
           ref={(e) => {
@@ -646,33 +636,33 @@ function App() {
               setCesiumViewer(e.cesiumElement);
             }
           }}
-          timeline={false} 
-          animation={false} 
-          baseLayerPicker={false} 
-          fullscreenButton={false} 
-          geocoder={false} 
-          homeButton={false} 
-          infoBox={false} 
-          sceneModePicker={false} 
-          selectionIndicator={false} 
-          navigationHelpButton={false} 
+          timeline={false}
+          animation={false}
+          baseLayerPicker={false}
+          fullscreenButton={false}
+          geocoder={false}
+          homeButton={false}
+          infoBox={false}
+          sceneModePicker={false}
+          selectionIndicator={false}
+          navigationHelpButton={false}
         >
           {/* SATELLITES */}
           {satelliteData.map((satellite, index) => (
-              <Entity
-                key={`satellite-${satellite.id ?? index}`}
-                id={`satellite-${satellite.id ?? index}`}
-                position={Cartesian3.fromDegrees(satellite.longitude, satellite.latitude, satellite.altitude)}
-                name={satellite.name || `Satellite ${index + 1}`}
-                description={`${"A satellite in "}${satellite.orbitAltitudeType}${" orbit on an "}${satellite.orbitPathType}${" path"}`}
-              >
-                <ModelGraphics
-                  uri="/3D Models/AcrimSAT-A.glb"
-                  minimumPixelSize={64}
-                  maximumScale={100000}
-                  scale={2000}
-                />
-              </Entity>
+            <Entity
+              key={`satellite-${satellite.id ?? index}`}
+              id={`satellite-${satellite.id ?? index}`}
+              position={Cartesian3.fromDegrees(satellite.longitude, satellite.latitude, satellite.altitude)}
+              name={satellite.name || `Satellite ${index + 1}`}
+              description={`${"A satellite in "}${satellite.orbitAltitudeType}${" orbit on an "}${satellite.orbitPathType}${" path"}`}
+            >
+              <ModelGraphics
+                uri="/3D Models/AcrimSAT-A.glb"
+                minimumPixelSize={64}
+                maximumScale={100000}
+                scale={2000}
+              />
+            </Entity>
           ))}
 
           {/* GROUND STATIONS */}
@@ -684,11 +674,11 @@ function App() {
               name={station.name || `Ground Station ${index + 1}`}
               description={station.description || "A ground station"}
             >
-                <BillboardGraphics
-                  image={JSCPin}
-                  width={20}
-                  height={20}
-                />
+              <BillboardGraphics
+                image={JSCPin}
+                width={20}
+                height={20}
+              />
             </Entity>
           ))}
         </Viewer>
@@ -699,54 +689,70 @@ function App() {
         <div className="flex items-center gap-4 text-sm font-bold tracking-widest">
           <span className="text-blue-400">ASTRA MISSION CONTROL</span>
         </div>
-        
+
         {/* COMMAND & CONTROL PANEL */}
-          <div className="flex items-center gap-4">
-            <button onClick={toggleSolarPanels} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">TOGGLE SOLAR PANELS</button>
-            <button onClick={releasePayload} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">RELEASE PAYLOAD</button>
-            <button className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">IMPLEMENT BURN</button>
-            <button className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">DIVERT POWER</button>
-            <button className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">DIVERT POWER</button>
+        <div className="flex items-center gap-4">
+          <button onClick={toggleSolarPanels} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">TOGGLE SOLAR PANELS</button>
+          <button onClick={releasePayload} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">RELEASE PAYLOAD</button>
+          <button className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">IMPLEMENT BURN</button>
+          <button className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">DIVERT POWER</button>
+          <button className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">DIVERT POWER</button>
+
+          {/* PAUSE MENU */}
+          <>
             <div className="relative">
-              <PauseButton
-                isPaused={isPaused}
-                onToggle={(next) => setIsPaused(next)}
+              <PauseButton 
+                isPaused={isPaused} 
+                onToggle={(next) => setIsPaused(next)} 
                 className="px-3 py-1 rounded-full border bg-slate-800 border-slate-600 hover:bg-slate-700"
               />
-              {isPaused && (
-                <div
-                  role="dialog"
-                  aria-label="Pause menu"
-                  className="absolute right-0 top-full z-30 mt-2 w-64 border border-slate-600 bg-slate-900 p-4 text-slate-200 shadow-xl"
-                >
-                  <h2 className="mb-3 border-b border-slate-700 pb-2 text-xs font-bold text-slate-400">DISPLAY</h2>
-                  <label className="flex cursor-pointer items-center justify-between py-2 text-sm">
-                    <span>Latitude / longitude</span>
-                    <input
-                      type="checkbox"
-                      checked={showLatLongLines}
-                      onChange={(event) => setShowLatLongLines(event.target.checked)}
-                      className="size-4 accent-gray-400"
-                    />
-                  </label>
-                  <label className="flex cursor-pointer items-center justify-between py-2 text-sm">
-                    <span>Satellite orbit lines</span>
-                    <input
-                      type="checkbox"
-                      checked={showOrbitLines}
-                      onChange={(event) => setShowOrbitLines(event.target.checked)}
-                      className="size-4 accent-cyan-400"
-                    />
-                  </label>
-                </div>
-              )}
             </div>
-          </div>
+
+            {isPaused && typeof document !== 'undefined' && createPortal(
+              <div className="fixed inset-0 z-9999 grid place-items-center bg-black/80 backdrop-blur-sm p-4">
+                
+                {/* Updated Menu Container with your color, blur, and background styles */}
+                <div role="dialog" aria-label="Pause menu" className="flex flex-col gap-6 w-[90vw] max-w-sm border border-slate-700 bg-slate-900/80 backdrop-blur-md p-5 text-slate-200 shadow-lg rounded-lg">
+                  
+                  {/* DISPLAY SECTION */}
+                  <div className="flex flex-col shrink-0">
+                    <h2 className="mb-3 border-b border-slate-700 pb-2 text-xs font-bold text-slate-400">DISPLAY</h2>
+                    
+                    <label className="flex cursor-pointer items-center justify-between py-2 text-sm">
+                      <span>Latitude / Longitude Lines</span>
+                      <input type="checkbox" checked={showLatLongLines} onChange={(event) => setShowLatLongLines(event.target.checked)} className="size-4 accent-blue-400 hover:cursor-pointer"/>
+                    </label>
+                    
+                    <label className="flex cursor-pointer items-center justify-between py-2 text-sm">
+                      <span>Satellite Orbit Lines</span>
+                      <input type="checkbox" checked={showOrbitLines} onChange={(event) => setShowOrbitLines(event.target.checked)} className="size-4 accent-blue-400 hover:cursor-pointer"/>
+                    </label>
+                  </div>
+                  
+                  {/* CUSTOMIZATION SECTION */}
+                  <div className="flex flex-col shrink-0 gap-3">
+                    <h2 className="border-b border-slate-700 pb-2 text-xs font-bold text-slate-400">CUSTOMIZATION</h2>
+                    <a href="/create-satellite" className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">Create Satellite</a>
+                    <button className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">Delete Satellite</button>
+                    <button className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">Create Ground Station</button>
+                    <button className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">Delete Ground Station</button>
+                  </div>
+
+                  {/* RESUME BUTTON */}
+                  <div className="flex justify-center items-center shrink-0">
+                    <button onClick={() => setIsPaused(false)} className="px-8 py-3 border bg-blue-600 border-blue-500 hover:bg-blue-500 cursor-pointer transition-colors rounded text-sm font-bold tracking-widest shadow-lg">RESUME</button>
+                  </div>
+                </div>
+              </div>,
+              document.body
+            )}
+          </>
+        </div>
       </div>
 
       {/* TELEMETRY DASHBOARD */}
       <div className="absolute top-20 left-4 bottom-10 w-100 z-10 bg-slate-900/80 backdrop-blur-md border border-slate-700 rounded-lg p-5 shadow-lg flex flex-col gap-6 overflow-y-auto overflow-x-hidden overscroll-contain [&>div]:shrink-0">
-        
+
         <div>
           <h2 className="text-xs font-bold tracking-widest text-slate-400 mb-3">SIMULATION SPEED</h2>
           <div className="flex gap-2" role="group" aria-label="Simulation speed">
@@ -782,20 +788,19 @@ function App() {
             </div>
           </div>
           <div className="grid grid-cols-2 gap-8">
-            
+
             {/* Ground Stations */}
             <div className="flex flex-col gap-4">
               {groundStationData.map((data, index) => {
-                const isActive  = selectedGroundStationId === data.id;
+                const isActive = selectedGroundStationId === data.id;
                 return (
                   <button
                     onClick={() => handleSwitchGroundStation(data.id)}
                     key={`gs-${index}`}
-                    className={`w-full px-4 py-2 border cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center ${
-                      isActive
+                    className={`w-full px-4 py-2 border cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center ${isActive
                         ? "bg-blue-900/50 border-blue-400 text-blue-200"
                         : "bg-slate-800 border-slate-600 hover:bg-slate-700"
-                    }`}
+                      }`}
                   >
                     {data.name}
                   </button>
@@ -806,20 +811,19 @@ function App() {
             {/* Satellites */}
             <div className="flex flex-col gap-4">
               {satelliteData.map((data, index) => {
-                const isActive  = selectedSatelliteId === data.id;
+                const isActive = selectedSatelliteId === data.id;
 
                 return (
                   <button
                     onClick={() => handleSwitchSatellite(data.id)}
                     key={`sat-${index}`}
-                    className={`w-full px-4 py-2 border cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center ${
-                      isActive 
+                    className={`w-full px-4 py-2 border cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center ${isActive
                         ? "bg-blue-900/50 border-blue-400 text-blue-200"
                         : "bg-slate-800 border-slate-600 hover:bg-slate-700"
-                    }`}
-                    >
-                      {data.name}
-                    </button>
+                      }`}
+                  >
+                    {data.name}
+                  </button>
                 )
               })}
             </div>
@@ -829,54 +833,54 @@ function App() {
         {/* LIVE TELEMETRY SECTION */}
         <div className="pointer-events-none">
           <h2 className="text-xs font-bold tracking-widest text-slate-400 border-b border-slate-700 pb-2 mb-3">LIVE TELEMETRY</h2>
-            {(() => {
-              const activeData = satelliteData.find(s => s.id === selectedSatelliteId);
+          {(() => {
+            const activeData = satelliteData.find(s => s.id === selectedSatelliteId);
 
-              if (!activeData) {
-                return <div className="text-xs text-slate-500 italic mt-4">No satellite selected...</div>;
-              }
+            if (!activeData) {
+              return <div className="text-xs text-slate-500 italic mt-4">No satellite selected...</div>;
+            }
 
-              return (
-                <div className="flex flex-col gap-2 font-mono text-sm">
-                  <div className="flex justify-between">
-                    <span className="text-slate-400">VELOCITY:</span>
-                    <span>{activeData.velocity?.toFixed(2) ?? 0} km/s</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-400">ALTITUDE:</span>
-                    <span>{activeData.altitude?.toFixed(2) ?? 0} km</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-400">LATITUDE:</span>
-                    <span>{activeData.latitude?.toFixed(4) ?? 0}°</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-400">LONGITUDE:</span>
-                    <span>{activeData.longitude?.toFixed(4) ?? 0}°</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-400">TEMPERATURE:</span>
-                    <span className="text-green-400">{activeData.temperature ?? 0} °C</span>
-                  </div>
+            return (
+              <div className="flex flex-col gap-2 font-mono text-sm">
+                <div className="flex justify-between">
+                  <span className="text-slate-400">VELOCITY:</span>
+                  <span>{activeData.velocity?.toFixed(2) ?? 0} km/s</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400">ALTITUDE:</span>
+                  <span>{activeData.altitude?.toFixed(2) ?? 0} km</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400">LATITUDE:</span>
+                  <span>{activeData.latitude?.toFixed(4) ?? 0}°</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400">LONGITUDE:</span>
+                  <span>{activeData.longitude?.toFixed(4) ?? 0}°</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400">TEMPERATURE:</span>
+                  <span className="text-green-400">{activeData.temperature ?? 0} °C</span>
+                </div>
 
-                  <div className="flex items-center gap-3 w-full">
-                    <span className="w-20 shrink-0 text-slate-400 font-medium">BATTERY:</span>
-                    <div className="relative flex-1 bg-slate-500 rounded-full h-5 overflow-hidden">
-                      <div className="bg-green-400 h-full rounded-full" style={{ width: (activeData.batteryLevel ?? 0) + '%' }}></div>
-                      <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-white drop-shadow-md">{activeData.batteryLevel ?? 0}%</span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-3 w-full">
-                    <span className="w-20 shrink-0 text-slate-400 font-medium">FUEL:</span>
-                    <div className="relative flex-1 bg-slate-500 rounded-full h-5 overflow-hidden">
-                      <div className="bg-green-400 h-full rounded-full" style={{ width: '95%' }}></div>
-                      <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-white drop-shadow-md">95%</span>
-                    </div>
+                <div className="flex items-center gap-3 w-full">
+                  <span className="w-20 shrink-0 text-slate-400 font-medium">BATTERY:</span>
+                  <div className="relative flex-1 bg-slate-500 rounded-full h-5 overflow-hidden">
+                    <div className="bg-green-400 h-full rounded-full" style={{ width: (activeData.batteryLevel ?? 0) + '%' }}></div>
+                    <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-white drop-shadow-md">{activeData.batteryLevel ?? 0}%</span>
                   </div>
                 </div>
-              );
-            })()}
+
+                <div className="flex items-center gap-3 w-full">
+                  <span className="w-20 shrink-0 text-slate-400 font-medium">FUEL:</span>
+                  <div className="relative flex-1 bg-slate-500 rounded-full h-5 overflow-hidden">
+                    <div className="bg-green-400 h-full rounded-full" style={{ width: '95%' }}></div>
+                    <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-white drop-shadow-md">95%</span>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
         </div>
 
         {/* DIAGNOSTICS SECTION */}
@@ -891,6 +895,10 @@ function App() {
       </div>
     </div>
   );
+}
+
+function App() {
+  return window.location.pathname === "/create-satellite" ? <CreateSatellite /> : <MissionControl />;
 }
 
 export default App;
