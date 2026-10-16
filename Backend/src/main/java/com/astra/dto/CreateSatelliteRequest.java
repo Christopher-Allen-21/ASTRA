@@ -15,6 +15,7 @@ import lombok.Setter;
 public class CreateSatelliteRequest {
     private String name;
     private Double mass;
+    private Double batteryLevel;
     private OrbitAltitudeType orbitAltitudeType;
     private OrbitPathType orbitPathType;
     private Double semiMajorAxis;
