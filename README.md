@@ -15,3 +15,26 @@ The Penn State Masters of Software Engineering (MSE) program includes a culminat
 
 ## Architecture ##
 <img width="1536" height="1024" alt="First Draft Architecture" src="https://github.com/user-attachments/assets/656988c6-4505-414c-b3e0-deec2d51ca69" />
+
+## Run Locally ##
+- From root:
+```bash
+set -a
+source Backend/.env.example.local
+set +a
+docker compose up -d db
+```
+
+- From /Backend
+```bash
+set -a
+source .env.example.local
+set +a
+export DB_URL=jdbc:postgresql://localhost:4003/appdb
+./mvnw spring-boot:run
+```
+
+- From /Frontend
+```bash
+npm run dev
+```

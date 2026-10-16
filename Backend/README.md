@@ -5,7 +5,7 @@
   - Mac:
     ```bash
     set -a
-    source src/.env
+    source .env.example.local
     set +a
     ```
   - Windows:
