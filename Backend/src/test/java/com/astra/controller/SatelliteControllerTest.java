@@ -24,6 +24,46 @@ class SatelliteControllerTest {
     private final SatelliteService satelliteService = mock(SatelliteService.class);
 
     @Test
+    void batteryLevelOutsideCreationRangeReturnsBadRequestBeforeSaving() throws Exception {
+        SatelliteRepository repository = mock(SatelliteRepository.class);
+        OrbitalSimulationService orbit = mock(OrbitalSimulationService.class);
+        SatelliteService realService = new SatelliteService(repository,
+                mock(ContactWindowRepository.class), orbit, mock(ApplicationEventPublisher.class));
+        var mvc = MockMvcBuilders.standaloneSetup(new SatelliteController(realService)).build();
+
+        for (String batteryLevel : new String[] {"-1", "0", "0.99", "100.01", "101", "\"NaN\"", "\"Infinity\""}) {
+            mvc.perform(post("/api/satellites")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"orbitAltitudeType\":\"LEO\",\"orbitPathType\":\"POLAR\","
+                            + "\"batteryLevel\":" + batteryLevel + "}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.message").value("batteryLevel must be between 1 and 100 inclusive"));
+        }
+        org.mockito.Mockito.verifyNoInteractions(repository, orbit);
+    }
+
+    @Test
+    void creationPersistsBatteryLevelIncludingRangeBoundaries() throws Exception {
+        SatelliteRepository repository = mock(SatelliteRepository.class);
+        when(repository.save(any(Satellite.class))).thenAnswer(call -> call.getArgument(0));
+        SatelliteService realService = new SatelliteService(repository,
+                mock(ContactWindowRepository.class), mock(OrbitalSimulationService.class),
+                mock(ApplicationEventPublisher.class));
+        var mvc = MockMvcBuilders.standaloneSetup(new SatelliteController(realService)).build();
+
+        for (double batteryLevel : new double[] {1.0, 50.5, 100.0}) {
+            mvc.perform(post("/api/satellites")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"orbitAltitudeType\":\"LEO\",\"orbitPathType\":\"POLAR\","
+                            + "\"batteryLevel\":" + batteryLevel + "}"))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.batteryLevel").value(batteryLevel));
+        }
+        org.mockito.Mockito.verify(repository, org.mockito.Mockito.times(6)).save(
+                org.mockito.ArgumentMatchers.argThat(satellite -> satellite.getBatteryLevel() != null));
+    }
+
+    @Test
     void successfulSatelliteCreationReturns201() throws Exception {
         Satellite createdSatellite = new Satellite();
         createdSatellite.setName("Created satellite");

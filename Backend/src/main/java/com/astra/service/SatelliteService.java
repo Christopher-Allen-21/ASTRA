@@ -58,9 +58,16 @@ public class SatelliteService {
             throw badRequest("orbitAltitudeType and orbitPathType are required");
         }
 
+        Double batteryLevel = request.getBatteryLevel();
+        if (batteryLevel != null
+                && (!Double.isFinite(batteryLevel) || batteryLevel < 1.0 || batteryLevel > 100.0)) {
+            throw badRequest("batteryLevel must be between 1 and 100 inclusive");
+        }
+
         Satellite satellite = new Satellite();
         satellite.setName(request.getName());
         satellite.setMass(request.getMass());
+        satellite.setBatteryLevel(batteryLevel);
         satellite.setOrbitAltitudeType(request.getOrbitAltitudeType());
         satellite.setOrbitPathType(request.getOrbitPathType());
 
