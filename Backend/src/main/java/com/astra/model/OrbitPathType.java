@@ -6,4 +6,5 @@ public enum OrbitPathType {
     POLAR, // orbits over Earth's poles; inclination of 90 degrees 
     SUN_SYNCHRONOUS, // orbits at near-polar inclination that allows the satellite to pass over the same part of the Earth at roughly the same local solar time; usually slightly greater than 90 degrees inclination
     HIGHLY_ELLIPTICAL, // orbits at high orbital eccentricity producing a long, stretched-out elliptical orbit rather than a circular one
+    CUSTOM // user-defined orbit path type; allows for flexibility in defining unique orbits that do not fit into the standard categories
 }

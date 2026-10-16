@@ -134,7 +134,9 @@ public class SimulationScheduler {
                 updates.add(OrbitalTelemetry.from(updatedSat, orbitPath));
             } 
             catch (Exception e) {
-                System.err.println("Failed to propagate satellite " + satellite.getId() + " (" + satellite.getName() + "): " + e.getMessage());
+                if (satelliteRepository.existsById(satellite.getId())) {
+                    System.err.println("Failed to propagate satellite " + satellite.getId() + " (" + satellite.getName() + "): " + e.getMessage());
+                }
             }
         }
         telemetry.publish(updates, tickSpeed);
