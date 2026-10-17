@@ -1,13 +1,39 @@
 import { useState } from "react";
 
+type OrbitAltitudeType = "LEO" | "MEO" | "GEO" | "ABOVE_GEO" | "CUSTOM";
+type OrbitPathType = "EQUATORIAL" | "INCLINED" | "POLAR" | "SUN_SYNCHRONOUS" | "HIGHLY_ELLIPTICAL" | "CUSTOM";
+
 export default function CreateSatellite() {
   const apiUrl = import.meta.env.VITE_API_URL || "https://astra-backend.brandonpyle.com";
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
+  const [orbitAltitudeType, setOrbitAltitudeType] = useState<OrbitAltitudeType>("LEO");
+  const [orbitPathType, setOrbitPathType] = useState<OrbitPathType>("EQUATORIAL");
 
   async function createSatellite(form: HTMLFormElement) {
     const formData = new FormData(form);
     const numberField = (name: string) => Number(formData.get(name));
+    const selectedAltitudeType = formData.get("orbitAltitudeType") as OrbitAltitudeType;
+    const selectedPathType = formData.get("orbitPathType") as OrbitPathType;
+    const requestBody: Record<string, string | number> = {
+      name: String(formData.get("name")),
+      mass: numberField("mass"),
+      batteryLevel: numberField("batteryLevel"),
+      orbitAltitudeType: selectedAltitudeType,
+      orbitPathType: selectedPathType
+    };
+
+    if (selectedAltitudeType === "CUSTOM") {
+      requestBody.semiMajorAxis = numberField("semiMajorAxis");
+    }
+
+    if (selectedPathType === "CUSTOM") {
+      requestBody.eccentricity = numberField("eccentricity");
+      requestBody.inclination = numberField("inclination");
+      requestBody.argumentOfPerigee = numberField("argumentOfPerigee");
+      requestBody.raan = numberField("raan");
+      requestBody.meanAnomaly = numberField("meanAnomaly");
+    }
 
     setIsSubmitting(true);
     setFeedback(null);
@@ -18,26 +44,7 @@ export default function CreateSatellite() {
         headers: {
           "Content-Type": "application/json"
         },
-        body: JSON.stringify({
-          altitude: numberField("altitude"),
-          argumentOfPerigee: numberField("argumentOfPerigee"),
-          batteryLevel: numberField("batteryLevel"),
-          eccentricity: numberField("eccentricity"),
-          inclination: numberField("inclination"),
-          latitude: numberField("latitude"),
-          longitude: numberField("longitude"),
-          mass: numberField("mass"),
-          meanAnomaly: numberField("meanAnomaly"),
-          name: formData.get("name"),
-          orbitAltitudeType: formData.get("orbitAltitudeType"),
-          orbitPathType: formData.get("orbitPathType"),
-          payloadDeployed: formData.has("payloadDeployed"),
-          raan: numberField("raan"),
-          semiMajorAxis: numberField("semiMajorAxis"),
-          solarPanelsDeployed: formData.has("solarPanelsDeployed"),
-          temperature: numberField("temperature"),
-          velocity: numberField("velocity")
-        })
+        body: JSON.stringify(requestBody)
       });
 
       if (!response.ok) {
@@ -80,40 +87,65 @@ export default function CreateSatellite() {
             <p className="text-sm text-slate-400">This is where you can create a new satellite for your mission.</p>
             <form onSubmit={(event) => { event.preventDefault(); void createSatellite(event.currentTarget); }}>
               <input name="name" type="text" placeholder="Name" required className="mt-2 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200" />
-              <input name="latitude" type="number" step="any" placeholder="Latitude" required className="mt-2 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200" />
-              <input name="longitude" type="number" step="any" placeholder="Longitude" required className="mt-2 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200" />
-              <input name="altitude" type="number" step="any" placeholder="Altitude" required className="mt-2 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200" />
-              <input name="argumentOfPerigee" type="number" step="any" placeholder="Argument of Perigee" required className="mt-2 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200" />
-              <input name="batteryLevel" type="number" step="any" placeholder="Battery Level" required className="mt-2 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200" />
-              <input name="eccentricity" type="number" step="any" placeholder="Eccentricity" required className="mt-2 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200" />
-              <input name="inclination" type="number" step="any" placeholder="Inclination" required className="mt-2 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200" />
               <input name="mass" type="number" step="any" placeholder="Mass" required className="mt-2 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200" />
-              <input name="meanAnomaly" type="number" step="any" placeholder="Mean Anomaly" required className="mt-2 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200" />
-              <select name="orbitAltitudeType" required className="mt-2 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200">
+              <input name="batteryLevel" type="number" min="1" max="100" step="any" placeholder="Battery Level (%)" required className="mt-2 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200" />
+              <select
+                name="orbitAltitudeType"
+                value={orbitAltitudeType}
+                onChange={(event) => setOrbitAltitudeType(event.target.value as OrbitAltitudeType)}
+                required
+                className="mt-2 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200"
+              >
                 <option value="LEO">LEO</option>
                 <option value="MEO">MEO</option>
                 <option value="GEO">GEO</option>
                 <option value="ABOVE_GEO">Above GEO</option>
+                <option value="CUSTOM">Custom</option>
               </select>
-              <select name="orbitPathType" required className="mt-2 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200">
+              {orbitAltitudeType === "CUSTOM" && (
+                <label className="mt-2 block text-sm">
+                  Semi-major axis (meters, greater than 6,378,137)
+                  <input name="semiMajorAxis" type="number" min="6378137" step="any" required className="mt-1 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200" />
+                </label>
+              )}
+              <select
+                name="orbitPathType"
+                value={orbitPathType}
+                onChange={(event) => setOrbitPathType(event.target.value as OrbitPathType)}
+                required
+                className="mt-2 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200"
+              >
                 <option value="EQUATORIAL">Equatorial</option>
                 <option value="INCLINED">Inclined</option>
                 <option value="POLAR">Polar</option>
                 <option value="SUN_SYNCHRONOUS">Sun-synchronous</option>
                 <option value="HIGHLY_ELLIPTICAL">Highly elliptical</option>
+                <option value="CUSTOM">Custom</option>
               </select>
-              <input name="raan" type="number" step="any" placeholder="RAAN" required className="mt-2 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200" />
-              <input name="semiMajorAxis" type="number" step="any" placeholder="Semi Major Axis" required className="mt-2 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200" />
-              <input name="temperature" type="number" step="any" placeholder="Temperature" required className="mt-2 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200" />
-              <input name="velocity" type="number" step="any" placeholder="Velocity" required className="mt-2 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200" />
-              <label className="mt-3 flex items-center gap-2 text-sm">
-                <input name="payloadDeployed" type="checkbox" defaultChecked />
-                Payload deployed
-              </label>
-              <label className="mt-2 flex items-center gap-2 text-sm">
-                <input name="solarPanelsDeployed" type="checkbox" defaultChecked />
-                Solar panels deployed
-              </label>
+              {orbitPathType === "CUSTOM" && (
+                <div className="mt-2 space-y-2">
+                  <label className="block text-sm">
+                    Eccentricity (0 to less than 1)
+                    <input name="eccentricity" type="number" min="0" max="1" step="any" required className="mt-1 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200" />
+                  </label>
+                  <label className="block text-sm">
+                    Inclination (0 to 180 degrees)
+                    <input name="inclination" type="number" min="0" max="180" step="any" required className="mt-1 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200" />
+                  </label>
+                  <label className="block text-sm">
+                    Argument of perigee (0 to less than 360 degrees)
+                    <input name="argumentOfPerigee" type="number" min="0" max="360" step="any" required className="mt-1 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200" />
+                  </label>
+                  <label className="block text-sm">
+                    RAAN (0 to less than 360 degrees)
+                    <input name="raan" type="number" min="0" max="360" step="any" required className="mt-1 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200" />
+                  </label>
+                  <label className="block text-sm">
+                    Mean anomaly (0 to less than 360 degrees)
+                    <input name="meanAnomaly" type="number" min="0" max="360" step="any" required className="mt-1 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200" />
+                  </label>
+                </div>
+              )}
               {feedback && (
                 <p role={feedback.type === "error" ? "alert" : "status"} className={`mt-3 text-sm ${feedback.type === "error" ? "text-red-400" : "text-green-400"}`}>
                   {feedback.message}
