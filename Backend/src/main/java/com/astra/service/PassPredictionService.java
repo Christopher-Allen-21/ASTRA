@@ -29,6 +29,7 @@ import org.orekit.utils.Constants;
 import org.orekit.utils.IERSConventions;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
@@ -103,7 +104,7 @@ public class PassPredictionService {
         contactWindowRepository.deleteByLosTimeBefore(Instant.now());
     }
 
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void deleteAllWindows() {
         contactWindowRepository.deleteAllInBatch();
     }

@@ -166,12 +166,6 @@ public class OrbitalSimulationService {
         updateGeodeticPosition(satellite, state, date);
         satellite.setTemperature(SpacecraftTemperature.celsius(state));
 
-        System.out.println("\nUpdated satellite state for: " + satellite.getName());
-        System.out.println("Latitude: " + satellite.getLatitude() + "°");
-        System.out.println("Longitude: " + satellite.getLongitude() + "°");
-        System.out.println("Altitude: " + satellite.getAltitude() / 1000.0 + " km");
-        System.out.println("Velocity: " + satellite.getVelocity() / 1000.0 + " km/s");
-
         satelliteRepository.save(satellite);
     }
 
@@ -227,8 +221,9 @@ public class OrbitalSimulationService {
     }
 
     private void printSatelliteState(Satellite satellite, KeplerianOrbit initialOrbit) {
-        System.out.println("===== NEW SATELLITE ORBIT =====");
+        System.out.println("\n===== NEW SATELLITE ORBIT =====");
         System.out.println("Satellite: " + satellite.getName());
+        System.out.println("ID: " + satellite.getId());
         System.out.println("Altitude Type: " + satellite.getOrbitAltitudeType());
         System.out.println("Path Type: " + satellite.getOrbitPathType());
         System.out.println("Semi-Major Axis: " + initialOrbit.getA() + " m");
