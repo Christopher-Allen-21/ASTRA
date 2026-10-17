@@ -1,16 +1,20 @@
 import { useRef, useState, useEffect } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createPortal } from "react-dom";
+import { MdLocationPin } from "react-icons/md";
 
 import CreateSatellite from "./pages/CreateSatellite";
+import DeleteSatellite from "./pages/DeleteSatellite";
+import CreateGroundStation from "./pages/CreateGroundStation";
+import DeleteGroundStation from "./pages/DeleteGroundStation";
+
+import PauseButton from "./components/pause-button";
 
 import { Viewer, Entity, BillboardGraphics, ModelGraphics } from "resium";
 import Graticule from "cesium-graticule";
 import { Cartesian3, Color, Ellipsoid, EasingFunction, HeadingPitchRange, Material, Matrix4, PolylineCollection, SceneTransforms, ScreenSpaceEventType, Transforms, Math as CesiumMath } from "cesium";
 import "cesium/Build/Cesium/Widgets/widgets.css";
 
-import { MdLocationPin } from "react-icons/md";
-import PauseButton from "./components/pause-button";
 
 // Distance the camera sits from a tracked satellite (meters)
 const SATELLITE_VIEW_RANGE = 14_000_000;
@@ -733,9 +737,9 @@ function MissionControl() {
                   <div className="flex flex-col shrink-0 gap-3">
                     <h2 className="border-b border-slate-700 pb-2 text-xs font-bold text-slate-400">CUSTOMIZATION</h2>
                     <a href="/create-satellite" className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">Create Satellite</a>
-                    <button className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">Delete Satellite</button>
-                    <button className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">Create Ground Station</button>
-                    <button className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">Delete Ground Station</button>
+                    <a href="/delete-satellite" className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">Delete Satellite</a>
+                    <a href="/create-ground-station" className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">Create Ground Station</a>
+                    <a href="/delete-ground-station" className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">Delete Ground Station</a>
                   </div>
 
                   {/* RESUME BUTTON */}
@@ -898,7 +902,14 @@ function MissionControl() {
 }
 
 function App() {
-  return window.location.pathname === "/create-satellite" ? <CreateSatellite /> : <MissionControl />;
+  const path = window.location.pathname;
+
+  if (path === "/create-satellite") return <CreateSatellite />;
+  if (path === "/delete-satellite") return <DeleteSatellite />;
+  if (path === "/create-ground-station") return <CreateGroundStation />;
+  if (path === "/delete-ground-station") return <DeleteGroundStation />;
+
+  return <MissionControl />;
 }
 
 export default App;
