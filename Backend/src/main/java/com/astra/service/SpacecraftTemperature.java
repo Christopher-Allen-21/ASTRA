@@ -1,6 +1,5 @@
 package com.astra.service;
 
-import com.astra.demo.service.SatelliteTemperatureCalculator;
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
 import org.orekit.bodies.CelestialBodyFactory;
 import org.orekit.propagation.SpacecraftState;

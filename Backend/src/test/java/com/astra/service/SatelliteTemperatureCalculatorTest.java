@@ -1,4 +1,6 @@
-package com.astra.demo.service;
+package com.astra.service;
+
+import com.astra.service.SatelliteTemperatureCalculator;
 
 /** Dependency-free regression checks; run with java after compiling both files. */
 public final class SatelliteTemperatureCalculatorTest {
