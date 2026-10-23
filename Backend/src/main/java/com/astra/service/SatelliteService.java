@@ -141,9 +141,7 @@ public class SatelliteService {
             validateRange(request.getMeanAnomaly(), 0.0, 360.0, false, "meanAnomaly", "[0, 360) degrees", invalidParameters);
         }
 
-        if ((request.getOrbitAltitudeType() == OrbitAltitudeType.CUSTOM
-                || request.getOrbitPathType() == OrbitPathType.CUSTOM)
-                && Double.isFinite(satellite.getSemiMajorAxis())
+        if (Double.isFinite(satellite.getSemiMajorAxis())
                 && satellite.getSemiMajorAxis() > EARTH_EQUATORIAL_RADIUS_METERS
                 && Double.isFinite(satellite.getEccentricity())
                 && satellite.getEccentricity() >= 0.0
@@ -231,13 +229,10 @@ public class SatelliteService {
         return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
     }
 
-    public Optional<Satellite> updateSatellite(
-            Long id,
-            Satellite updatedSatellite) {
+    public Optional<Satellite> updateSatellite(Long id, Satellite updatedSatellite) {
 
         return satelliteRepository.findById(id)
                 .map(satellite -> {
-
                     satellite.setName(updatedSatellite.getName());
                     satellite.setMass(updatedSatellite.getMass());
                     satellite.setAltitude(updatedSatellite.getAltitude());

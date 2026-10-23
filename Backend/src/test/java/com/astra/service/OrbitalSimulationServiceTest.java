@@ -7,6 +7,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.orekit.frames.Frame;
 import org.orekit.frames.FramesFactory;
+import org.orekit.orbits.KeplerianOrbit;
+import org.orekit.orbits.PositionAngleType;
 import org.orekit.time.AbsoluteDate;
 import org.orekit.utils.IERSConventions;
 
@@ -23,31 +25,45 @@ class OrbitalSimulationServiceTest {
     }
 
     @Test
-    void orbitPathUsesOneCurrentEarthOrientationForTheWholeInertialOrbit() {
+    void highlyEllipticalOrbitPathUsesUniformTrueAnomalySamples() {
+        // Initialize the satellie with a highly elliptical orbit.
         Satellite satellite = new Satellite();
         satellite.setId(1L);
-        satellite.setSemiMajorAxis(6_771_000.0);
-        satellite.setEccentricity(0.001);
-        satellite.setInclination(51.6);
-        satellite.setArgumentOfPerigee(0.0);
-        satellite.setRaan(0.0);
+        satellite.setSemiMajorAxis(26_378_137.0);
+        satellite.setEccentricity(0.7);
+        satellite.setInclination(63.4);
+        satellite.setArgumentOfPerigee(270.0);
+        satellite.setRaan(45.0);
         satellite.setMeanAnomaly(0.0);
+
+        // Initialize the service and generate the orbit path.
         var service = new OrbitalSimulationService(mock(SatelliteRepository.class));
         service.initializeSatellite(satellite);
 
         var path = service.getOrbitPath(1L);
         AbsoluteDate currentDate = service.getCurrentSimulationDate(1L);
-        var propagator = service.getPropagator(1L);
         Frame inertialFrame = FramesFactory.getEME2000();
         Frame earthFrame = FramesFactory.getITRF(IERSConventions.IERS_2010, true);
-        double orbitalPeriod = propagator.propagate(currentDate).getOrbit().getKeplerianPeriod();
+        KeplerianOrbit currentOrbit = new KeplerianOrbit(service.getPropagator(1L).propagate(currentDate).getOrbit());
+        int segments = 612;
 
-        assertEquals(121, path.size());
+        assertEquals(segments + 1, path.size());
         assertSame(path, service.getOrbitPath(1L));
         var inertialToEarthFixed = inertialFrame.getTransformTo(earthFrame, currentDate);
         for (int index = 0; index < path.size(); index++) {
-            AbsoluteDate sampleDate = currentDate.shiftedBy(orbitalPeriod * index / 120);
-            var inertialPosition = propagator.propagate(sampleDate).getPosition(inertialFrame);
+            double trueAnomaly = currentOrbit.getTrueAnomaly() + 2.0 * Math.PI * index / segments;
+            KeplerianOrbit sampleOrbit = new KeplerianOrbit(
+                    currentOrbit.getA(),
+                    currentOrbit.getE(),
+                    currentOrbit.getI(),
+                    currentOrbit.getPerigeeArgument(),
+                    currentOrbit.getRightAscensionOfAscendingNode(),
+                    trueAnomaly,
+                    PositionAngleType.TRUE,
+                    inertialFrame,
+                    currentDate,
+                    currentOrbit.getMu());
+            var inertialPosition = sampleOrbit.getPosition(inertialFrame);
             var expectedPosition = inertialToEarthFixed.transformPosition(inertialPosition);
             var point = path.get(index);
 
@@ -55,6 +71,13 @@ class OrbitalSimulationServiceTest {
             assertEquals(expectedPosition.getY(), point.y(), 0.01);
             assertEquals(expectedPosition.getZ(), point.z(), 0.01);
         }
+        
+        var currentInertialPosition = service.getPropagator(1L).propagate(currentDate).getPosition(inertialFrame);
+        var currentEarthFixedPosition = inertialToEarthFixed.transformPosition(currentInertialPosition);
+        
+        assertEquals(currentEarthFixedPosition.getX(), path.get(0).x(), 0.01);
+        assertEquals(currentEarthFixedPosition.getY(), path.get(0).y(), 0.01);
+        assertEquals(currentEarthFixedPosition.getZ(), path.get(0).z(), 0.01);
         assertTrue(path.stream().allMatch(point -> Double.isFinite(point.x())
                 && Double.isFinite(point.y()) && Double.isFinite(point.z())));
         assertEquals(path.get(0).x(), path.get(path.size() - 1).x(), 0.01);
@@ -66,15 +89,35 @@ class OrbitalSimulationServiceTest {
     }
 
     @Test
+    void initializationRejectsEllipticalOrbitThatIntersectsEarth() {
+        // Initialize the satellie with a highly elliptical orbit that intersects the Earth.
+        Satellite satellite = new Satellite();
+        satellite.setId(1L);
+        satellite.setSemiMajorAxis(6_878_137.0);
+        satellite.setEccentricity(0.7);
+        satellite.setInclination(63.4);
+        satellite.setArgumentOfPerigee(270.0);
+        satellite.setRaan(45.0);
+        satellite.setMeanAnomaly(0.0);
+
+        var service = new OrbitalSimulationService(mock(SatelliteRepository.class));
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class, () -> service.initializeSatellite(satellite));
+
+        assertTrue(error.getMessage().contains("Orbit perigee must be above Earth's equatorial radius"));
+    }
+
+    @Test
     void orbitPathRefreshesFromTheCurrentSimulationDate() {
+        // Initialize the satellie with a highly elliptical orbit.
         SatelliteRepository repository = mock(SatelliteRepository.class);
         Satellite satellite = new Satellite();
         satellite.setId(1L);
-        satellite.setSemiMajorAxis(6_771_000.0);
-        satellite.setEccentricity(0.001);
-        satellite.setInclination(51.6);
-        satellite.setArgumentOfPerigee(0.0);
-        satellite.setRaan(0.0);
+        satellite.setSemiMajorAxis(26_378_137.0);
+        satellite.setEccentricity(0.7);
+        satellite.setInclination(63.4);
+        satellite.setArgumentOfPerigee(270.0);
+        satellite.setRaan(45.0);
         satellite.setMeanAnomaly(0.0);
         when(repository.findById(1L)).thenReturn(Optional.of(satellite));
         when(repository.save(any(Satellite.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -90,8 +133,7 @@ class OrbitalSimulationServiceTest {
         Frame inertialFrame = FramesFactory.getEME2000();
         Frame earthFrame = FramesFactory.getITRF(IERSConventions.IERS_2010, true);
         var currentInertialPosition = service.getPropagator(1L).propagate(currentDate).getPosition(inertialFrame);
-        var expectedPosition = inertialFrame.getTransformTo(earthFrame, currentDate)
-                .transformPosition(currentInertialPosition);
+        var expectedPosition = inertialFrame.getTransformTo(earthFrame, currentDate).transformPosition(currentInertialPosition);
 
         assertNotSame(initialPath, refreshedPath);
         assertEquals(expectedPosition.getX(), refreshedPath.get(0).x(), 0.01);
