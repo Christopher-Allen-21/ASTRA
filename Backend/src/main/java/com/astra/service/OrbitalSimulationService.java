@@ -151,6 +151,7 @@ public class OrbitalSimulationService {
         updateSatelliteState(satellite, propagator, nextDate);
 
         simulationDates.put(satelliteId, nextDate);
+        orbitPaths.put(satelliteId, calculateOrbitPath(propagator, nextDate));
 
         return satellite;
     }

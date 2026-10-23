@@ -172,10 +172,14 @@ function MissionControl() {
           id: `orbit-${satelliteId}`
         });
         orbitLines.current.set(satelliteId, line);
-      } else if (line.width !== (satelliteId === selectedSatelliteId ? 2.5 : 1.5)) {
+      } else {
+        line.positions = satellite.orbitPath;
         const selected = satelliteId === selectedSatelliteId;
-        line.width = selected ? 2.5 : 1.5;
-        line.material.uniforms.color = selected ? SELECTED_ORBIT_PATH_COLOR : ORBIT_PATH_COLOR;
+        const width = selected ? 2.5 : 1.5;
+        if (line.width !== width) {
+          line.width = width;
+          line.material.uniforms.color = selected ? SELECTED_ORBIT_PATH_COLOR : ORBIT_PATH_COLOR;
+        }
       }
     });
 
@@ -234,7 +238,7 @@ function MissionControl() {
                 )
                 : undefined;
 
-              if (!orbitPath && receivedOrbitPath && receivedOrbitPath.length > 1) {
+              if (receivedOrbitPath && receivedOrbitPath.length > 1) {
                 orbitPath = receivedOrbitPath;
                 orbitPathCache.current.set(satellite.id, receivedOrbitPath);
               }
