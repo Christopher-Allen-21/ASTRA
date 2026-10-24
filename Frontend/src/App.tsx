@@ -1,18 +1,11 @@
 export default function App() {
-
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-200">
-      <div className="absolute top-0 inset-x-0 h-14 z-10 bg-slate-900/80 backdrop-blur-md border-b border-slate-700 flex justify-between items-center px-6 shadow-lg">
-        <div className="flex items-center gap-4 text-sm font-bold tracking-widest">
-          <span className="text-blue-400">ASTRA MISSION CONTROL</span>
-        </div>
-      </div>
-
-      <div className="mx-auto max-w-2xl pt-14">
-        <h1>Welcome!</h1>
-        <div className="flex items-center gap-4">
-          <a href="/mission-control?scenario=freeplay" className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">FREE PLAY</a>
-          <a href="/mission-control?scenario=1" className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">SCENARIO #1</a>
+    <main className="flex min-h-screen items-center justify-center bg-slate-950 px-5 py-12 text-slate-100 sm:px-8">
+      <div className="w-full max-w-4xl text-center">
+        <h1 className="m-0 text-4xl font-extrabold tracking-[0.12em] text-blue-300 drop-shadow-[0_0_24px_rgba(96,165,250,0.2)] sm:text-5xl md:text-6xl">ASTRA MISSION CONTROL</h1>
+        <div className="mx-auto mt-12 grid w-full max-w-2xl grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-6">
+          <a href="/mission-control?scenario=freeplay" className="flex min-h-12 items-center justify-center rounded border border-slate-600 bg-slate-900 px-6 py-6 text-lg font-bold text-slate-100 hover:bg-slate-800 sm:text-xl">FREE PLAY</a>
+          <a href="/mission-control?scenario=1" className="flex min-h-12 items-center justify-center rounded border border-slate-600 bg-slate-900 px-6 py-6 text-lg font-bold text-slate-100 hover:bg-slate-800 sm:text-xl">SCENARIO #1</a>
         </div>
       </div>
     </main>
