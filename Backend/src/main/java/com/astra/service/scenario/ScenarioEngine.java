@@ -1,0 +1,156 @@
+package com.astra.service.scenario;
+
+import com.astra.model.MissionRun;
+import com.astra.model.MissionStatus;
+import com.astra.model.Satellite;
+import com.astra.model.Scenario;
+import com.astra.model.ScenarioEvent;
+import com.astra.model.ScenarioEventType;
+import com.astra.model.ScenarioObjective;
+import com.astra.model.ScenarioObjectiveType;
+import com.astra.repository.MissionRunRepository;
+import com.astra.repository.SatelliteRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * Runs scenarios: fires events whose triggers are met and evaluates objectives against the satellite's
+ * state. Methods are synchronized because the simulation tick and user commands both update mission runs.
+ */
+@Service
+public class ScenarioEngine {
+
+    private final MissionRunRepository missionRunRepository;
+    private final SatelliteRepository satelliteRepository;
+    private final ScenarioTriggers triggers;
+    private final Map<ScenarioEventType, ScenarioEventHandler> eventHandlers = new EnumMap<>(ScenarioEventType.class);
+    private final Map<ScenarioObjectiveType, ScenarioObjectiveHandler> objectiveHandlers =
+            new EnumMap<>(ScenarioObjectiveType.class);
+
+    public ScenarioEngine(MissionRunRepository missionRunRepository, SatelliteRepository satelliteRepository,
+            ScenarioTriggers triggers, List<ScenarioEventHandler> eventHandlers,
+            List<ScenarioObjectiveHandler> objectiveHandlers) {
+        this.missionRunRepository = missionRunRepository;
+        this.satelliteRepository = satelliteRepository;
+        this.triggers = triggers;
+        eventHandlers.forEach(handler -> this.eventHandlers.put(handler.type(), handler));
+        objectiveHandlers.forEach(handler -> this.objectiveHandlers.put(handler.type(), handler));
+    }
+
+    public ScenarioEventHandler eventHandler(ScenarioEventType type) {
+        ScenarioEventHandler handler = eventHandlers.get(type);
+        if (handler == null) {
+            throw new IllegalStateException("No handler registered for scenario event " + type);
+        }
+        return handler;
+    }
+
+    public ScenarioObjectiveHandler objectiveHandler(ScenarioObjectiveType type) {
+        ScenarioObjectiveHandler handler = objectiveHandlers.get(type);
+        if (handler == null) {
+            throw new IllegalStateException("No handler registered for scenario objective " + type);
+        }
+        return handler;
+    }
+
+    public ScenarioTriggers triggers() {
+        return triggers;
+    }
+
+    public synchronized MissionRun startMission(Satellite satellite, Scenario scenario) {
+        return missionRunRepository.save(new MissionRun(satellite.getId(), scenario));
+    }
+
+    public Optional<MissionRun> getMission(Long satelliteId) {
+        return missionRunRepository.findBySatelliteId(satelliteId);
+    }
+
+    @Transactional
+    public synchronized void removeMission(Long satelliteId) {
+        missionRunRepository.deleteBySatelliteId(satelliteId);
+    }
+
+    // Advances the mission clock, fires due events, then evaluates objectives
+    public synchronized void onTick(Satellite satellite, double elapsedSeconds) {
+        Optional<MissionRun> activeRun = activeRun(satellite);
+        if (activeRun.isEmpty()) {
+            return;
+        }
+        MissionRun run = activeRun.get();
+        run.setElapsedSeconds(run.getElapsedSeconds() + elapsedSeconds);
+
+        boolean satelliteChanged = false;
+        for (ScenarioEvent event : run.getScenario().getEvents()) {
+            if (!run.getTriggeredEventIds().contains(event.getId())
+                    && triggers.isMet(event.getTriggerType(), event.getTriggerParameters(), satellite,
+                            run.getElapsedSeconds())) {
+                eventHandler(event.getType()).apply(satellite, event.getParameters());
+                run.getTriggeredEventIds().add(event.getId());
+                satelliteChanged = true;
+            }
+        }
+        if (satelliteChanged) {
+            satelliteRepository.save(satellite);
+        }
+
+        evaluateObjectives(run, satellite, MissionAction.TICK);
+        missionRunRepository.save(run);
+    }
+
+    // Lets objectives react to a user command, using the satellite's state at the moment of the command
+    public synchronized void onAction(Satellite satellite, MissionAction action) {
+        activeRun(satellite).ifPresent(run -> {
+            evaluateObjectives(run, satellite, action);
+            missionRunRepository.save(run);
+        });
+    }
+
+    private Optional<MissionRun> activeRun(Satellite satellite) {
+        return missionRunRepository.findBySatelliteId(satellite.getId())
+                .filter(run -> run.getStatus() == MissionStatus.IN_PROGRESS);
+    }
+
+    /*
+     * One action completes at most one objective, so e.g. a single payload drop can't satisfy two
+     * DEPLOY_PAYLOAD objectives. Objectives only fail when the action completed none of them.
+     */
+    private void evaluateObjectives(MissionRun run, Satellite satellite, MissionAction action) {
+        List<ScenarioObjective> failed = new ArrayList<>();
+        for (ScenarioObjective objective : pendingObjectives(run)) {
+            ObjectiveResult result = objectiveHandler(objective.getType())
+                    .evaluate(satellite, action, objective.getParameters());
+            if (result == ObjectiveResult.COMPLETED) {
+                run.getCompletedObjectiveIds().add(objective.getId());
+                failed.clear();
+                break;
+            }
+            if (result == ObjectiveResult.FAILED) {
+                failed.add(objective);
+            }
+        }
+        failed.forEach(objective -> run.getFailedObjectiveIds().add(objective.getId()));
+        updateStatus(run);
+    }
+
+    private List<ScenarioObjective> pendingObjectives(MissionRun run) {
+        return run.getScenario().getObjectives().stream()
+                .filter(objective -> !run.getCompletedObjectiveIds().contains(objective.getId())
+                        && !run.getFailedObjectiveIds().contains(objective.getId()))
+                .toList();
+    }
+
+    private void updateStatus(MissionRun run) {
+        List<ScenarioObjective> objectives = run.getScenario().getObjectives();
+        if (!run.getFailedObjectiveIds().isEmpty()) {
+            run.setStatus(MissionStatus.FAILED);
+        } else if (!objectives.isEmpty() && run.getCompletedObjectiveIds().size() == objectives.size()) {
+            run.setStatus(MissionStatus.COMPLETED);
+        }
+    }
+}

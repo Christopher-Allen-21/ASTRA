@@ -18,6 +18,8 @@ public class CreateSatelliteRequest {
     private Double batteryLevel;
     private OrbitAltitudeType orbitAltitudeType;
     private OrbitPathType orbitPathType;
+    private String launchSite; // name of the ground station the satellite launches from
+    private Long scenarioId; // optional
     private Double semiMajorAxis;
     private Double eccentricity;
     private Double inclination;

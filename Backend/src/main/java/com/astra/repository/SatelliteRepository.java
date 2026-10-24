@@ -7,4 +7,5 @@ import com.astra.model.Satellite;
 
 @Repository
 public interface SatelliteRepository extends JpaRepository<Satellite, Long> {
+    boolean existsByLaunchSiteId(Long launchSiteId);
 }

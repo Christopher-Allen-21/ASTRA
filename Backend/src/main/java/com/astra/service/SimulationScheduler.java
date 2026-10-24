@@ -3,6 +3,7 @@ package com.astra.service;
 import com.astra.model.Satellite;
 import com.astra.model.GroundStation;
 import com.astra.repository.SatelliteRepository;
+import com.astra.service.scenario.ScenarioEngine;
 import org.springframework.context.event.EventListener;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 
@@ -55,6 +56,7 @@ public class SimulationScheduler {
         return new KeplerianPropagator(orbit);
     }
     private final TelemetryWebSocketHandler telemetry;
+    private final ScenarioEngine scenarioEngine;
     private volatile int speedMultiplier = 1;
 
     public int getSpeedMultiplier() {
@@ -74,13 +76,15 @@ public class SimulationScheduler {
             OrbitalSimulationService orbitalSimulationService,
             GroundStationService groundStationService,
             PassPredictionService passPredictionService,
-            TelemetryWebSocketHandler telemetry
+            TelemetryWebSocketHandler telemetry,
+            ScenarioEngine scenarioEngine
     ) {
         this.satelliteRepository = satelliteRepository;
         this.orbitalSimulationService = orbitalSimulationService;
         this.groundStationService = groundStationService;
         this.passPredictionService = passPredictionService;
         this.telemetry = telemetry;
+        this.scenarioEngine = scenarioEngine;
     }
 
 
@@ -124,6 +128,11 @@ public class SimulationScheduler {
 
             try {
                 Satellite updatedSat = orbitalSimulationService.propagateSatellite(satellite.getId(), tickSpeed);
+                try {
+                    scenarioEngine.onTick(updatedSat, tickSpeed);
+                } catch (Exception e) {
+                    System.err.println("Failed to evaluate scenario for satellite " + updatedSat.getId() + ": " + e.getMessage());
+                }
                 List<OrbitPathPoint> orbitPath;
                 try {
                     orbitPath = orbitalSimulationService.getOrbitPath(updatedSat.getId());

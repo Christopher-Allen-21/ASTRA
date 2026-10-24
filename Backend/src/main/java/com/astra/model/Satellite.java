@@ -25,6 +25,11 @@ public class Satellite {
     @Enumerated(EnumType.STRING)
     private OrbitPathType orbitPathType;
 
+    // Ground station the satellite launched from; the orbit is oriented so it starts directly above it
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "launch_site_id")
+    private GroundStation launchSite;
+
     /* 
     
         NOTE: 

@@ -1,5 +1,6 @@
 package com.astra.service;
 
+import com.astra.service.scenario.ScenarioEngine;
 import com.astra.dto.OrbitalTelemetry;
 import com.astra.model.Satellite;
 import com.astra.repository.SatelliteRepository;
@@ -24,7 +25,7 @@ class SimulationSchedulerTest {
         when(orbit.propagateSatellite(1L, 1.0)).thenThrow(new IllegalArgumentException("Invalid orbit"));
         when(orbit.propagateSatellite(2L, 1.0)).thenReturn(updated);
         
-        new SimulationScheduler(repository, orbit, stations, predictions, telemetry).updateSatellites();
+        new SimulationScheduler(repository, orbit, stations, predictions, telemetry, mock(ScenarioEngine.class)).updateSatellites();
         
         verify(orbit).propagateSatellite(2L, 1.0);
         verify(telemetry).publish(List.of(OrbitalTelemetry.from(updated)), 1);
@@ -44,7 +45,7 @@ class SimulationSchedulerTest {
         when(orbit.propagateSatellite(eq(2L), anyDouble())).thenReturn(second);
         
         var scheduler = new SimulationScheduler(repository, orbit, mock(GroundStationService.class),
-                mock(PassPredictionService.class), telemetry);
+                mock(PassPredictionService.class), telemetry, mock(ScenarioEngine.class));
         
         for (int speed : new int[]{2, 10, 1}) {
             org.junit.jupiter.api.Assertions.assertTrue(scheduler.setSpeedMultiplier(speed));
@@ -68,7 +69,7 @@ class SimulationSchedulerTest {
         
         when(repository.findAll()).thenReturn(List.of());
         
-        new SimulationScheduler(repository, orbit, stations, predictions, telemetry).updateSatellites();
+        new SimulationScheduler(repository, orbit, stations, predictions, telemetry, mock(ScenarioEngine.class)).updateSatellites();
         
         verifyNoInteractions(orbit, stations, predictions);
         verify(telemetry).publish(List.of(), 1);
@@ -96,7 +97,7 @@ class SimulationSchedulerTest {
         when(repository.findAll()).thenReturn(List.of(invalid, valid));
         when(stations.getAllGroundStations()).thenReturn(List.of(first, second));
         
-        new SimulationScheduler(repository, orbit, stations, predictions, telemetry).generateDailyPassPredictions();
+        new SimulationScheduler(repository, orbit, stations, predictions, telemetry, mock(ScenarioEngine.class)).generateDailyPassPredictions();
         
         verify(predictions).deleteAllWindows();
         verify(predictions).calculateAndSavePasses(any(org.orekit.propagation.Propagator.class), eq(valid), eq(first), eq(24));
@@ -116,7 +117,7 @@ class SimulationSchedulerTest {
         when(repository.findAll()).thenReturn(List.of());
         when(stations.getAllGroundStations()).thenReturn(List.of());
         
-        new SimulationScheduler(repository, orbit, stations, predictions, telemetry).generateDailyPassPredictions();
+        new SimulationScheduler(repository, orbit, stations, predictions, telemetry, mock(ScenarioEngine.class)).generateDailyPassPredictions();
         
         verify(predictions).deleteAllWindows();
         verifyNoMoreInteractions(predictions);

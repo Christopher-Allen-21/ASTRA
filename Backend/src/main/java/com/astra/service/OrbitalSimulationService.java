@@ -1,5 +1,7 @@
 package com.astra.service;
 
+import com.astra.model.GroundStation;
+import com.astra.model.OrbitPathType;
 import com.astra.model.Satellite;
 import com.astra.repository.SatelliteRepository;
 import com.astra.dto.OrbitPathPoint;
@@ -80,6 +82,75 @@ public class OrbitalSimulationService {
 
         updateSatelliteState(satellite, propagator, initialDate);
         orbitPaths.put(satellite.getId(), calculateOrbitPath(propagator, initialDate));
+    }
+
+    /**
+     * Sets RAAN and mean anomaly so that, at the current instant, the satellite is directly above the
+     * ground station it launches from, on the ascending (northbound) part of its orbit.
+     *
+     * An orbit can only pass over latitudes up to its inclination (or 180° minus it, for retrograde
+     * orbits). For standard path types the inclination is raised to the launch latitude when needed,
+     * as a due-east launch would; a CUSTOM inclination that can't reach the site is rejected.
+     */
+    public void placeAboveLaunchSite(Satellite satellite, GroundStation launchSite) {
+        AbsoluteDate launchDate = new AbsoluteDate(Instant.now().toString(), TimeScalesFactory.getUTC());
+        Frame inertialFrame = FramesFactory.getEME2000();
+        Frame earthFrame = FramesFactory.getITRF(IERSConventions.IERS_2010, true);
+        OneAxisEllipsoid earth = new OneAxisEllipsoid(
+                Constants.WGS84_EARTH_EQUATORIAL_RADIUS,
+                Constants.WGS84_EARTH_FLATTENING,
+                earthFrame);
+
+        GeodeticPoint site = new GeodeticPoint(
+                Math.toRadians(launchSite.getLatitude()),
+                Math.toRadians(launchSite.getLongitude()),
+                launchSite.getAltitude() == null ? 0.0 : launchSite.getAltitude());
+        
+        Vector3D siteDirection = earthFrame.getTransformTo(inertialFrame, launchDate)
+                .transformPosition(earth.transform(site))
+                .normalize();
+
+        double declination = Math.asin(siteDirection.getZ()); // geocentric latitude in the inertial frame
+        double rightAscension = Math.atan2(siteDirection.getY(), siteDirection.getX());
+
+        double inclination = Math.toRadians(satellite.getInclination());
+        if (Math.sin(inclination) < Math.abs(Math.sin(declination)) - 1e-12) {
+            if (satellite.getOrbitPathType() == OrbitPathType.CUSTOM) {
+                throw new IllegalArgumentException(String.format(
+                        "inclination %.2f degrees cannot pass over %s at latitude %.2f degrees",
+                        satellite.getInclination(), launchSite.getName(), launchSite.getLatitude()));
+            }
+            double minimumInclination = Math.abs(declination);
+            inclination = inclination > Math.PI / 2 ? Math.PI - minimumInclination : minimumInclination;
+            satellite.setInclination(Math.toDegrees(inclination));
+        }
+
+        // Spherical trigonometry for the orbit plane through the site: the argument of latitude u is the
+        // angle from the ascending node to the site, and RAAN places that node in inertial space.
+        double sinU = Math.max(-1.0, Math.min(1.0, Math.sin(declination) / Math.sin(inclination)));
+        double argumentOfLatitude = Math.asin(sinU);
+        double raan = rightAscension - Math.atan2(Math.cos(inclination) * sinU, Math.cos(argumentOfLatitude));
+        double argumentOfPerigee = Math.toRadians(satellite.getArgumentOfPerigee());
+
+        KeplerianOrbit orbit = new KeplerianOrbit(
+                satellite.getSemiMajorAxis(),
+                satellite.getEccentricity(),
+                inclination,
+                argumentOfPerigee,
+                raan,
+                argumentOfLatitude - argumentOfPerigee,
+                PositionAngleType.TRUE,
+                inertialFrame,
+                launchDate,
+                Constants.WGS84_EARTH_MU);
+
+        satellite.setRaan(normalizeDegrees(Math.toDegrees(raan)));
+        satellite.setMeanAnomaly(normalizeDegrees(Math.toDegrees(orbit.getMeanAnomaly())));
+    }
+
+    private static double normalizeDegrees(double degrees) {
+        double normalized = degrees % 360.0;
+        return normalized < 0 ? normalized + 360.0 : normalized;
     }
 
     public org.orekit.propagation.analytical.KeplerianPropagator getPropagator(Long satelliteId) {

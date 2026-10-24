@@ -3,9 +3,13 @@ package com.astra.service;
 import com.astra.model.GroundStation;
 import com.astra.repository.ContactWindowRepository;
 import com.astra.repository.GroundStationRepository;
+import com.astra.repository.SatelliteRepository;
+import com.astra.repository.ScenarioRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -15,16 +19,69 @@ class GroundStationServiceTest {
     private final GroundStationRepository repository = mock(GroundStationRepository.class);
     private final ContactWindowRepository contactWindows = mock(ContactWindowRepository.class);
     private final ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
-    private final GroundStationService service = new GroundStationService(repository, contactWindows, eventPublisher);
+    private final SatelliteRepository satellites = mock(SatelliteRepository.class);
+    private final ScenarioRepository scenarios = mock(ScenarioRepository.class);
+    private final GroundStationService service = new GroundStationService(repository, contactWindows, eventPublisher,
+            satellites, scenarios);
 
     @Test
     void creatingGroundStationRequestsPredictionRefresh() {
         GroundStation station = new GroundStation();
+        station.setName("  Wallops  ");
         when(repository.save(station)).thenReturn(station);
 
         assertSame(station, service.createGroundStation(station));
 
+        assertEquals("Wallops", station.getName());
         verify(eventPublisher).publishEvent(any(PassPredictionRefreshRequested.class));
+    }
+
+    @Test
+    void creatingGroundStationWithExistingNameIsRejected() {
+        GroundStation existing = new GroundStation();
+        existing.setId(1L);
+        existing.setName("Johnson Space Center");
+        when(repository.findByNameIgnoreCase("johnson space center")).thenReturn(List.of(existing));
+        GroundStation duplicate = new GroundStation();
+        duplicate.setName(" johnson space center ");
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+                () -> service.createGroundStation(duplicate));
+
+        assertEquals(409, exception.getStatusCode().value());
+        assertEquals("A ground station named 'johnson space center' already exists", exception.getReason());
+        verify(repository, never()).save(any());
+        verifyNoInteractions(eventPublisher);
+    }
+
+    @Test
+    void creatingGroundStationWithoutNameIsRejected() {
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+                () -> service.createGroundStation(new GroundStation()));
+
+        assertEquals(400, exception.getStatusCode().value());
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void renamingGroundStationToAnotherStationsNameIsRejectedButKeepingItsOwnNameIsAllowed() {
+        GroundStation current = new GroundStation();
+        current.setId(4L);
+        current.setName("Wallops");
+        GroundStation other = new GroundStation();
+        other.setId(5L);
+        other.setName("Johnson Space Center");
+        when(repository.findById(4L)).thenReturn(Optional.of(current));
+        when(repository.findByNameIgnoreCase("Johnson Space Center")).thenReturn(List.of(other));
+        when(repository.findByNameIgnoreCase("WALLOPS")).thenReturn(List.of(current));
+        when(repository.save(current)).thenReturn(current);
+        GroundStation renameToTaken = new GroundStation();
+        renameToTaken.setName("Johnson Space Center");
+        GroundStation keepOwnName = new GroundStation();
+        keepOwnName.setName("WALLOPS");
+
+        assertThrows(ResponseStatusException.class, () -> service.updateGroundStation(4L, renameToTaken));
+        assertEquals("WALLOPS", service.updateGroundStation(4L, keepOwnName).orElseThrow().getName());
     }
 
     @Test
@@ -37,6 +94,19 @@ class GroundStationServiceTest {
         order.verify(contactWindows).deleteByGroundStationId(4L);
         order.verify(repository).deleteById(4L);
         order.verify(eventPublisher).publishEvent(any(PassPredictionRefreshRequested.class));
+    }
+
+    @Test
+    void groundStationUsedAsLaunchSiteCannotBeDeleted() {
+        when(repository.existsById(4L)).thenReturn(true);
+        when(satellites.existsByLaunchSiteId(4L)).thenReturn(true);
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+                () -> service.deleteGroundStation(4L));
+
+        assertEquals(409, exception.getStatusCode().value());
+        verify(repository, never()).deleteById(anyLong());
+        verifyNoInteractions(contactWindows, eventPublisher);
     }
 
     @Test
