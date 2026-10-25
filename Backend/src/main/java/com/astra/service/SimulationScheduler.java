@@ -10,6 +10,7 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.orekit.frames.Frame;
 import org.orekit.frames.FramesFactory;
 import org.orekit.orbits.KeplerianOrbit;
+import org.orekit.orbits.Orbit;
 import org.orekit.orbits.PositionAngleType;
 import org.orekit.propagation.Propagator;
 import org.orekit.propagation.analytical.KeplerianPropagator;
@@ -37,6 +38,15 @@ public class SimulationScheduler {
     private final PassPredictionService passPredictionService;
 
     private Propagator buildTemporaryPropagator(Satellite satellite) {
+        // Predict from where the satellite is in the simulation now, not from the elements it launched with
+        KeplerianPropagator livePropagator = orbitalSimulationService.getPropagator(satellite.getId());
+        AbsoluteDate simulationDate = orbitalSimulationService.getCurrentSimulationDate(satellite.getId());
+        if (livePropagator != null && simulationDate != null) {
+            // Shifting the immutable initial orbit avoids sharing the live propagator with the simulation tick
+            Orbit initialOrbit = livePropagator.getInitialState().getOrbit();
+            return new KeplerianPropagator(initialOrbit.shiftedBy(simulationDate.durationFrom(initialOrbit.getDate())));
+        }
+
         Frame inertialFrame = FramesFactory.getEME2000();
         AbsoluteDate initialDate = new AbsoluteDate(Instant.now().toString(), TimeScalesFactory.getUTC());
 

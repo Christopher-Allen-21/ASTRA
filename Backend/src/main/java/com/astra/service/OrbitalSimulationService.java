@@ -34,6 +34,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class OrbitalSimulationService {
     private static final int MIN_ORBIT_PATH_SEGMENTS = 360;
     private static final int MAX_ORBIT_PATH_SEGMENTS = 720;
+    static final double LAUNCH_ASCENT_SECONDS = 120.0; // simulation seconds from liftoff to orbit insertion
 
     private final SatelliteRepository satelliteRepository;
 
@@ -42,6 +43,23 @@ public class OrbitalSimulationService {
     private final Map<Long, AbsoluteDate> simulationDates = new ConcurrentHashMap<>();
 
     private final Map<Long, List<OrbitPathPoint>> orbitPaths = new ConcurrentHashMap<>();
+
+    private final Map<Long, LaunchAscent> ascents = new ConcurrentHashMap<>();
+
+    // Climb from the launch site to the orbit insertion point, which sits directly above the site
+    private record LaunchAscent(double siteLatitude, double siteLongitude, double siteAltitude,
+            double insertionLatitude, double insertionLongitude, double insertionAltitude,
+            double orbitalVelocity, double elapsedSeconds) {
+
+        LaunchAscent advancedBy(double seconds) {
+            return new LaunchAscent(siteLatitude, siteLongitude, siteAltitude, insertionLatitude, insertionLongitude,
+                    insertionAltitude, orbitalVelocity, elapsedSeconds + seconds);
+        }
+
+        boolean isComplete() {
+            return elapsedSeconds >= LAUNCH_ASCENT_SECONDS;
+        }
+    }
 
     public OrbitalSimulationService(SatelliteRepository satelliteRepository) {
         this.satelliteRepository = satelliteRepository;
@@ -149,6 +167,35 @@ public class OrbitalSimulationService {
         satellite.setMeanAnomaly(normalizeDegrees(Math.toDegrees(orbit.getMeanAnomaly())));
     }
 
+    /**
+     * Starts the satellite on its launch pad and has it climb straight up to its orbit insertion point.
+     * The satellite's orbit clock is held at the launch instant during the climb, so it enters orbit
+     * directly above the launch site, where placeAboveLaunchSite put it, and its contact windows stay valid.
+     */
+    public void beginLaunchAscent(Satellite satellite, GroundStation launchSite) {
+        LaunchAscent ascent = new LaunchAscent(
+                launchSite.getLatitude(),
+                launchSite.getLongitude(),
+                launchSite.getAltitude() == null ? 0.0 : launchSite.getAltitude(),
+                satellite.getLatitude(),
+                satellite.getLongitude(),
+                satellite.getAltitude(),
+                satellite.getVelocity(),
+                0.0);
+        ascents.put(satellite.getId(), ascent);
+        applyAscent(satellite, ascent);
+    }
+
+    private void applyAscent(Satellite satellite, LaunchAscent ascent) {
+        double progress = Math.min(1.0, ascent.elapsedSeconds() / LAUNCH_ASCENT_SECONDS);
+        double climb = progress * progress * (3.0 - 2.0 * progress); // eases out of the pad and into orbit
+
+        satellite.setLatitude(ascent.siteLatitude() + (ascent.insertionLatitude() - ascent.siteLatitude()) * climb);
+        satellite.setLongitude(ascent.siteLongitude() + (ascent.insertionLongitude() - ascent.siteLongitude()) * climb);
+        satellite.setAltitude(ascent.siteAltitude() + (ascent.insertionAltitude() - ascent.siteAltitude()) * climb);
+        satellite.setVelocity(ascent.orbitalVelocity() * progress);
+    }
+
     private static double normalizeDegrees(double degrees) {
         double normalized = degrees % 360.0;
         return normalized < 0 ? normalized + 360.0 : normalized;
@@ -171,6 +218,7 @@ public class OrbitalSimulationService {
         propagators.remove(satelliteId);
         simulationDates.remove(satelliteId);
         orbitPaths.remove(satelliteId);
+        ascents.remove(satelliteId);
     }
 
     public List<OrbitPathPoint> getOrbitPath(Long satelliteId) {
@@ -222,6 +270,20 @@ public class OrbitalSimulationService {
             propagator = propagators.get(satelliteId);
 
             currentDate = simulationDates.get(satelliteId);
+        }
+
+        LaunchAscent ascent = ascents.get(satelliteId);
+        if (ascent != null) {
+            LaunchAscent advanced = ascent.advancedBy(seconds);
+            if (advanced.isComplete()) {
+                ascents.remove(satelliteId);
+                updateSatelliteState(satellite, propagator, currentDate); // orbit insertion above the launch site
+            } else {
+                ascents.put(satelliteId, advanced);
+                applyAscent(satellite, advanced);
+                satelliteRepository.save(satellite);
+            }
+            return satellite;
         }
 
         AbsoluteDate nextDate = currentDate.shiftedBy(seconds);

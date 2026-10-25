@@ -68,6 +68,7 @@ public class SatelliteService {
         Satellite savedSatellite = satelliteRepository.save(satellite);
 
         orbitalSimulationService.initializeSatellite(savedSatellite); // uses OreKit to set initial geodetic position and velocity and then run simulation
+        orbitalSimulationService.beginLaunchAscent(savedSatellite, savedSatellite.getLaunchSite()); // starts on the pad and climbs to orbit
 
         Satellite initializedSatellite = satelliteRepository.save(satellite);
         if (scenario != null) {

@@ -44,8 +44,8 @@ public class PassPredictionService {
     private final ContactWindowRepository contactWindowRepository;
     private final OrbitalSimulationService orbitalSimulationService;
     
-    // Configurable minimum elevation angle in degrees (e.g., 5.0 degrees above horizon)
-    private static final double MIN_ELEVATION_DEGREES = 5.0;
+    // Ground stations can command a satellite whenever it is above their horizon
+    private static final double MIN_ELEVATION_DEGREES = 0.0;
 
     /**
      * Calculates and saves future contact windows.
@@ -54,7 +54,8 @@ public class PassPredictionService {
      * @param groundStation The GroundStation entity
      * @param durationHours How far into the future to predict
      */
-    @Transactional
+    // REQUIRES_NEW because predictions are refreshed after a data change commits, when joining that transaction would never save
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void calculateAndSavePasses(Propagator propagator, Satellite satellite, GroundStation groundStation, int durationHours) {
         
         // Create Earth using WGS84 standard
@@ -86,11 +87,20 @@ public class PassPredictionService {
         // Attach the detector and run the propagation
         propagator.addEventDetector(elevationDetector);
         
-        AbsoluteDate startDate = propagator.getInitialState().getDate();
+        SpacecraftState initialState = propagator.getInitialState();
+        AbsoluteDate startDate = initialState.getDate();
         AbsoluteDate endDate = startDate.shiftedBy(durationHours * 3600.0);
-        
+
+        // The detector only reports horizon crossings, so a pass already underway (e.g. a satellite that just
+        // launched from this station) has no AOS event and must be opened here
+        double initialElevation = stationFrame.getElevation(initialState.getPosition(), initialState.getFrame(), startDate);
+        if (initialElevation > FastMath.toRadians(MIN_ELEVATION_DEGREES)) {
+            passHandler.openPass(startDate);
+        }
+
         // Begin moving forward in time to simulate the satellite pass
         propagator.propagate(endDate);
+        passHandler.closePass(endDate); // keep a pass still in progress when the prediction ends
 
         // Save all generated windows to the database
         contactWindowRepository.saveAll(passHandler.getGeneratedWindows());
@@ -182,27 +192,34 @@ public class PassPredictionService {
         public Action eventOccurred(SpacecraftState s, EventDetector detector, boolean increasing) {
             if (increasing) {
                 // Satellite is rising above the minimum elevation threshold (AOS)
-                aosDate = s.getDate();
-                maxElevationFound = 0.0;
+                openPass(s.getDate());
             } else {
                 // Satellite is setting below the threshold (LOS)
-                if (aosDate != null) {
-                    AbsoluteDate losDate = s.getDate();
-                    
-                    ContactWindow window = ContactWindow.builder()
-                            .satellite(satellite)
-                            .groundStation(groundStation)
-                            .aosTime(toInstant(aosDate))
-                            .losTime(toInstant(losDate))
-                            .maxElevation(org.hipparchus.util.FastMath.toDegrees(maxElevationFound))
-                            .build();
-                            
-                    generatedWindows.add(window);
-                    aosDate = null; // Reset for the next pass
-                }
+                closePass(s.getDate());
             }
             // Continue the simulation after processing the event
             return Action.CONTINUE;
+        }
+
+        void openPass(AbsoluteDate date) {
+            aosDate = date;
+            maxElevationFound = 0.0;
+        }
+
+        void closePass(AbsoluteDate losDate) {
+            if (aosDate == null) {
+                return;
+            }
+            ContactWindow window = ContactWindow.builder()
+                    .satellite(satellite)
+                    .groundStation(groundStation)
+                    .aosTime(toInstant(aosDate))
+                    .losTime(toInstant(losDate))
+                    .maxElevation(org.hipparchus.util.FastMath.toDegrees(maxElevationFound))
+                    .build();
+
+            generatedWindows.add(window);
+            aosDate = null; // Reset for the next pass
         }
         
         @Override

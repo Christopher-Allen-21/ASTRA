@@ -5,8 +5,16 @@ import com.astra.model.GroundStation;
 import com.astra.model.OrbitPathType;
 import com.astra.model.Satellite;
 import com.astra.repository.SatelliteRepository;
+import com.astra.service.scenario.ScenarioParameters;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.orekit.utils.IERSConventions;
+import org.orekit.utils.Constants;
+import org.orekit.frames.TopocentricFrame;
+import org.orekit.frames.FramesFactory;
+import org.orekit.frames.Frame;
+import org.orekit.bodies.OneAxisEllipsoid;
+import org.orekit.bodies.GeodeticPoint;
 
 import java.util.Optional;
 
@@ -17,6 +25,7 @@ import static org.mockito.Mockito.when;
 class LaunchSitePlacementTest {
     private static final GroundStation JOHNSON = groundStation("Johnson Space Center", 29.5593, -95.0900);
     private static final GroundStation GUIANA = groundStation("Guiana Space Centre", 5.2390, -52.7684);
+    private static final GroundStation KENNEDY = groundStation("Kennedy Space Center", 28.5729, -80.6490);
     private static final GroundStation MAHIA = groundStation("Rocket Lab Launch Complex 1", -39.2615, 177.8649);
 
     // Geodetic and geocentric latitude differ by up to ~0.19 degrees
@@ -80,6 +89,67 @@ class LaunchSitePlacementTest {
                 () -> service.placeAboveLaunchSite(custom, JOHNSON));
 
         assertTrue(exception.getMessage().contains("cannot pass over Johnson Space Center"));
+    }
+
+    @Test
+    void satelliteClimbsFromLaunchSiteThenEntersOrbitAboveIt() {
+        Satellite satellite = satellite(OrbitPathType.INCLINED, 6_878_137.0, 0.0, 45.0, 0.0);
+        launch(satellite, KENNEDY);
+        double insertionAltitude = satellite.getAltitude();
+        var launchDate = service.getCurrentSimulationDate(1L);
+        when(repository.findById(1L)).thenReturn(Optional.of(satellite));
+
+        service.beginLaunchAscent(satellite, KENNEDY);
+        assertAll(
+                () -> assertAbove(KENNEDY, satellite),
+                () -> assertEquals(0.0, satellite.getAltitude()),
+                () -> assertEquals(0.0, satellite.getVelocity()));
+
+        service.propagateSatellite(1L, OrbitalSimulationService.LAUNCH_ASCENT_SECONDS / 2);
+        assertAll(
+                () -> assertAbove(KENNEDY, satellite),
+                () -> assertEquals(insertionAltitude / 2, satellite.getAltitude(), 1.0),
+                () -> assertEquals(launchDate, service.getCurrentSimulationDate(1L), "orbit clock holds during the climb"));
+
+        service.propagateSatellite(1L, OrbitalSimulationService.LAUNCH_ASCENT_SECONDS / 2);
+        assertAll(
+                () -> assertAbove(KENNEDY, satellite),
+                () -> assertEquals(insertionAltitude, satellite.getAltitude(), 1.0));
+
+        double insertionLatitude = satellite.getLatitude();
+        service.propagateSatellite(1L, 60);
+        assertTrue(satellite.getLatitude() > insertionLatitude, "satellite should continue on its northbound pass");
+    }
+
+    @Test
+    void equatorialLaunchFromKennedyCrossesAtlanticDropZoneWhileAboveKennedysHorizon() {
+        Satellite satellite = satellite(OrbitPathType.EQUATORIAL, 6_878_137.0, 0.0, 0.0, 0.0);
+        launch(satellite, KENNEDY);
+        when(repository.findById(1L)).thenReturn(Optional.of(satellite));
+        service.beginLaunchAscent(satellite, KENNEDY);
+        service.propagateSatellite(1L, OrbitalSimulationService.LAUNCH_ASCENT_SECONDS);
+
+        Frame earthFrame = FramesFactory.getITRF(IERSConventions.IERS_2010, true);
+        OneAxisEllipsoid earth = new OneAxisEllipsoid(Constants.WGS84_EARTH_EQUATORIAL_RADIUS,
+                Constants.WGS84_EARTH_FLATTENING, earthFrame);
+        TopocentricFrame kennedy = new TopocentricFrame(earth, new GeodeticPoint(
+                Math.toRadians(KENNEDY.getLatitude()), Math.toRadians(KENNEDY.getLongitude()), 0.0), "Kennedy");
+
+        int secondsInZone = 0;
+        for (int second = 0; second < 600; second += 5) {
+            service.propagateSatellite(1L, 5);
+            double distanceKm = ScenarioParameters.groundDistanceKm(
+                    satellite.getLatitude(), satellite.getLongitude(), 26.6, -59.8);
+            if (distanceKm <= 300.0) {
+                secondsInZone += 5;
+                var date = service.getCurrentSimulationDate(1L);
+                var position = service.getPropagator(1L).propagate(date).getPosition(earthFrame);
+                double elevation = Math.toDegrees(kennedy.getElevation(position, earthFrame, date));
+                assertTrue(elevation > 0.0, "Kennedy should see the satellite in the drop zone, elevation " + elevation);
+                assertTrue(satellite.getAltitude() > 450_000.0 && satellite.getAltitude() < 600_000.0);
+            }
+        }
+        assertTrue(secondsInZone >= 60, "satellite should spend at least a minute in the drop zone but spent " + secondsInZone + " s");
     }
 
     private void launch(Satellite satellite, GroundStation site) {

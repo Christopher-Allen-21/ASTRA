@@ -17,6 +17,7 @@ vi.mock("resium", () => ({
   )),
   Entity: ({ children, name }) => <div data-testid="mock-entity" data-name={name}>{children}</div>,
   BillboardGraphics: () => <div data-testid="mock-billboard" />,
+  EllipseGraphics: () => <div data-testid="mock-ellipse" />,
   ModelGraphics: () => <div data-testid="mock-model" />,
 }));
 
@@ -24,6 +25,7 @@ vi.mock("cesium", () => ({
   Cartesian3: { fromDegrees: vi.fn() },
   Color: {
     CYAN: { withAlpha: vi.fn(alpha => ({ alpha })) },
+    ORANGE: { withAlpha: vi.fn(alpha => ({ alpha })) },
     GRAY: { withAlpha: vi.fn(alpha => ({ alpha })) },
     BLACK: { withAlpha: vi.fn(alpha => ({ alpha })) },
     TRANSPARENT: { withAlpha: vi.fn(alpha => ({ alpha })) }
@@ -76,6 +78,32 @@ const mockGroundStations = [
     }
 ];
 
+const mockScenarios = [
+    {
+        "id": 1,
+        "name": "Texas Launch: New York Payload Drop",
+        "description": "Launch from Johnson Space Center and deploy the payload over New York City.",
+        "launchSite": mockGroundStations[0],
+        "objectives": [
+            {
+                "id": 1,
+                "type": "DEPLOY_PAYLOAD",
+                "description": "Deploy the payload within 300 km of New York City",
+                "parameters": { "latitude": 40.7128, "longitude": -74.006, "radiusKm": 300.0 }
+            }
+        ],
+        "events": []
+    }
+];
+
+const mockMission = {
+    "status": "IN_PROGRESS",
+    "elapsedSeconds": 0,
+    "completedObjectiveIds": [],
+    "failedObjectiveIds": [],
+    "triggeredEventIds": []
+};
+
 // Create a Mock WebSocket class to simulate the live telemetry feed
 class MockWebSocket {
   constructor(url) {
@@ -113,6 +141,15 @@ describe("App Component - Astra Mission Control", () => {
         const speedMultiplier = options?.body ? JSON.parse(options.body).speedMultiplier : 1;
         return Promise.resolve({ ok: true, json: () => Promise.resolve({ speedMultiplier }) });
       }
+      if (url.includes("/api/scenarios")) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(mockScenarios) });
+      }
+      if (url.includes("/api/satellites/7/mission")) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(mockMission) });
+      }
+      if (url.endsWith("/api/satellites") && options?.method === "POST") {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ id: 7, solarPanelsDeployed: false }) });
+      }
       if (url.includes("/api/ground-stations")) {
         return Promise.resolve({ json: () => Promise.resolve(mockGroundStations) });
       }
@@ -131,6 +168,7 @@ describe("App Component - Astra Mission Control", () => {
 
   afterEach(() => {
     vi.clearAllMocks();
+    window.history.replaceState(null, "", "/");
     // Restore the original WebSocket
     global.WebSocket = originalWebSocket;
   });
@@ -175,8 +213,8 @@ describe("App Component - Astra Mission Control", () => {
       expect(screen.getByText("STARLINK-1001")).toBeInTheDocument();
     });
     
-    expect(screen.getByText("7585.76 km/s")).toBeInTheDocument();
-    expect(screen.getByText("560127.18 km")).toBeInTheDocument();
+    expect(screen.getByText("7,585.76 m/s")).toBeInTheDocument();
+    expect(screen.getByText("560,127.18 m")).toBeInTheDocument();
   });
 
   test("API is called and dashboard updates when TOGGLE SOLAR PANELS is clicked", async () => {
@@ -235,5 +273,31 @@ describe("App Component - Astra Mission Control", () => {
     expect(alertSpy).toHaveBeenCalledWith("Payload has already been released.");
 
     alertSpy.mockRestore();
+  });
+
+  test("Scenario #1 shows the briefing and launches a satellite from the scenario's launch site", async () => {
+    window.history.replaceState(null, "", "/mission-control?scenario=1");
+    render(<MissionControl />);
+
+    await waitFor(() => expect(screen.getByText("Texas Launch: New York Payload Drop")).toBeInTheDocument());
+    expect(screen.getByText("NOT LAUNCHED")).toBeInTheDocument();
+    // Satellites that aren't part of the scenario stay hidden
+    expect(screen.queryByText("STARLINK-1001")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("LAUNCH FROM JOHNSON SPACE CENTER"));
+
+    await waitFor(() => expect(screen.getByText("IN PROGRESS")).toBeInTheDocument());
+    const launchCall = global.fetch.mock.calls.find(([url, options]) => url.endsWith("/api/satellites") && options?.method === "POST");
+    expect(JSON.parse(launchCall[1].body)).toMatchObject({ launchSite: "Johnson Space Center", scenarioId: 1 });
+    expect(screen.queryByText("LAUNCH FROM JOHNSON SPACE CENTER")).not.toBeInTheDocument();
+  });
+
+  test("Free play does not load a scenario", async () => {
+    window.history.replaceState(null, "", "/mission-control?scenario=freeplay");
+    render(<MissionControl />);
+
+    await waitFor(() => expect(screen.getByText("STARLINK-1001")).toBeInTheDocument());
+    expect(screen.queryByText("MISSION BRIEFING")).not.toBeInTheDocument();
+    expect(global.fetch).not.toHaveBeenCalledWith(expect.stringContaining("/api/scenarios"));
   });
 });

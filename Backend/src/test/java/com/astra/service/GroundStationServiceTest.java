@@ -86,7 +86,7 @@ class GroundStationServiceTest {
 
     @Test
     void deletingGroundStationRemovesContactWindowsBeforeStationAndRequestsRefresh() {
-        when(repository.existsById(4L)).thenReturn(true);
+        when(repository.findById(4L)).thenReturn(Optional.of(new GroundStation()));
 
         assertTrue(service.deleteGroundStation(4L));
 
@@ -98,20 +98,24 @@ class GroundStationServiceTest {
 
     @Test
     void groundStationUsedAsLaunchSiteCannotBeDeleted() {
-        when(repository.existsById(4L)).thenReturn(true);
+        GroundStation kennedy = new GroundStation();
+        kennedy.setName("Kennedy Space Center");
+        when(repository.findById(4L)).thenReturn(Optional.of(kennedy));
         when(satellites.existsByLaunchSiteId(4L)).thenReturn(true);
 
         ResponseStatusException exception = assertThrows(ResponseStatusException.class,
                 () -> service.deleteGroundStation(4L));
 
         assertEquals(409, exception.getStatusCode().value());
+        assertEquals("Ground station 'Kennedy Space Center' is the launch site of a satellite or scenario. Skipping deletion.",
+                exception.getReason());
         verify(repository, never()).deleteById(anyLong());
         verifyNoInteractions(contactWindows, eventPublisher);
     }
 
     @Test
     void missingGroundStationDoesNotDeleteOrRequestRefresh() {
-        when(repository.existsById(4L)).thenReturn(false);
+        when(repository.findById(4L)).thenReturn(Optional.empty());
 
         assertFalse(service.deleteGroundStation(4L));
 

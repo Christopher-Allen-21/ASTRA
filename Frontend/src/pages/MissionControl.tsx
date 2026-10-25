@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect } from "react";
+import { useMemo, useRef, useState, useEffect } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createPortal } from "react-dom";
 import { MdLocationPin } from "react-icons/md";
@@ -9,8 +9,10 @@ import CreateGroundStation from "./CreateGroundStation";
 import DeleteGroundStation from "./DeleteGroundStation";
 
 import PauseButton from "../components/pause-button";
+import { formatNumber } from "../utils/format";
+import ScenarioPanel, { type MissionRun, type Scenario } from "../components/scenario-panel";
 
-import { Viewer, Entity, BillboardGraphics, ModelGraphics } from "resium";
+import { Viewer, Entity, BillboardGraphics, EllipseGraphics, ModelGraphics } from "resium";
 import Graticule from "cesium-graticule";
 import { Cartesian3, Color, Ellipsoid, EasingFunction, HeadingPitchRange, Material, Matrix4, PolylineCollection, SceneTransforms, ScreenSpaceEventType, Transforms, Math as CesiumMath } from "cesium";
 import "cesium/Build/Cesium/Widgets/widgets.css";
@@ -31,6 +33,8 @@ const EARTH_BACKDROP_MARGIN = 0.6;
 const EMPTY_ORBIT_PATH: Cartesian3[] = [];
 const ORBIT_PATH_COLOR = Color.CYAN.withAlpha(0.35);
 const SELECTED_ORBIT_PATH_COLOR = Color.CYAN.withAlpha(0.8);
+const TARGET_ZONE_COLOR = Color.ORANGE.withAlpha(0.25);
+const MISSION_POLL_INTERVAL_MS = 2000;
 
 /**
  * Computes how far the camera may tilt away from nadir (straight down at Earth's center)
@@ -99,6 +103,24 @@ function Main() {
   const [solarPanelsDeployed, setSolarPanelsDeployed] = useState(false);
   const [payloadDeployed, setPayloadDeployed] = useState(true);
 
+  // "Scenario #N" on the start screen is the Nth scenario ordered by ID; free play has no number
+  const scenarioNumber = Number(new URLSearchParams(window.location.search).get("scenario"));
+  const isScenario = Number.isInteger(scenarioNumber) && scenarioNumber >= 1;
+  const [scenario, setScenario] = useState<Scenario | null>(null);
+  const [scenarioError, setScenarioError] = useState("");
+  const [launching, setLaunching] = useState(false);
+  const [missionSatelliteId, setMissionSatelliteId] = useState<number | null>(null);
+  const [mission, setMission] = useState<MissionRun | null>(null);
+  const pendingSatelliteSelection = useRef<number | null>(null);
+
+  // A scenario only shows its launch site and the satellite launched for it
+  const visibleSatellites = useMemo(
+    () => isScenario ? satelliteData.filter(satellite => satellite.id === missionSatelliteId) : satelliteData,
+    [isScenario, satelliteData, missionSatelliteId]);
+  const visibleGroundStations = useMemo(
+    () => isScenario ? groundStationData.filter(station => station.id === scenario?.launchSite?.id) : groundStationData,
+    [isScenario, groundStationData, scenario]);
+
   const popupRef = useRef<HTMLDivElement | null>(null);
 
   const JSCPin = `data:image/svg+xml,${encodeURIComponent(renderToStaticMarkup(<MdLocationPin color="#00c950" />))}`;
@@ -155,7 +177,7 @@ function Main() {
 
     const satellitesWithPaths = new Set<number>();
 
-    satelliteData.forEach(satellite => {
+    visibleSatellites.forEach(satellite => {
       if (!satellite.orbitPath || satellite.orbitPath.length < 2) return;
 
       const satelliteId = satellite.id as number;
@@ -189,7 +211,7 @@ function Main() {
         orbitLines.current.delete(satelliteId);
       }
     });
-  }, [satelliteData, selectedSatelliteId, cesiumViewer]);
+  }, [visibleSatellites, selectedSatelliteId, cesiumViewer]);
 
   // Get fresh data whenever the satellite is switched
   function handleSwitchSatellite(id: number) {
@@ -250,7 +272,7 @@ function Main() {
 
           // Initialize defaults only if a satellite hasn't been selected yet
           setSelectedSatelliteId((prevId: any) => {
-            if (!prevId && data.length > 0) {
+            if (!prevId && !isScenario && data.length > 0) {
               setSolarPanelsDeployed(data[0].solarPanelsDeployed);
               setPayloadDeployed(data[0].payloadDeployed);
               return data[0].id;
@@ -285,7 +307,7 @@ function Main() {
       .then((data) => {
         setGroundStationData(data);
 
-        if (data.length > 0) {
+        if (!isScenario && data.length > 0) {
           setSelectedGroundStationId(data[0].id);
         }
 
@@ -295,6 +317,94 @@ function Main() {
         console.error("Error fetching ground station data:", error);
       });
   }, [apiUrl]);
+
+  // Load the scenario chosen on the start screen
+  useEffect(() => {
+    if (!isScenario) return;
+
+    fetch(apiUrl + "/api/scenarios")
+      .then(response => {
+        if (!response.ok) throw new Error("Unable to load scenarios");
+        return response.json();
+      })
+      .then((data: Scenario[]) => {
+        const selected = [...data].sort((a, b) => a.id - b.id)[scenarioNumber - 1];
+        if (selected) {
+          setScenario(selected);
+          setSelectedGroundStationId(selected.launchSite?.id ?? null);
+        } else {
+          setScenarioError(`Scenario #${scenarioNumber} does not exist`);
+        }
+      })
+      .catch(error => setScenarioError(error.message));
+  }, [apiUrl, isScenario, scenarioNumber]);
+
+  const fetchMission = async (satelliteId: number) => {
+    try {
+      const response = await fetch(apiUrl + `/api/satellites/${satelliteId}/mission`);
+      if (response.ok) setMission(await response.json());
+    } catch (error) {
+      console.error("Failed to fetch mission progress", error);
+    }
+  };
+
+  // Poll mission progress until the mission is completed or failed
+  const missionFinished = mission != null && mission.status !== "IN_PROGRESS";
+  useEffect(() => {
+    if (missionSatelliteId == null || missionFinished) return;
+
+    const timer = setInterval(() => fetchMission(missionSatelliteId), MISSION_POLL_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [apiUrl, missionSatelliteId, missionFinished]);
+
+  // Select the scenario satellite once its first telemetry arrives and its entity exists
+  useEffect(() => {
+    const satelliteId = pendingSatelliteSelection.current;
+    if (satelliteId != null && satelliteData.some(satellite => satellite.id === satelliteId)) {
+      pendingSatelliteSelection.current = null;
+      handleSwitchSatellite(satelliteId);
+    }
+  }, [satelliteData]);
+
+  const launchScenarioSatellite = async () => {
+    if (!scenario?.launchSite) return;
+
+    setLaunching(true);
+    setScenarioError("");
+
+    try {
+      // The briefing calls for a LEO EQUATORIAL orbit, which the backend raises to the launch site latitude so the
+      // satellite heads due east from the launch site after climbing to orbit
+      const response = await fetch(apiUrl + "/api/satellites", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: `${scenario.name} Satellite`,
+          mass: 500,
+          batteryLevel: 100,
+          orbitAltitudeType: "LEO",
+          orbitPathType: "EQUATORIAL",
+          launchSite: scenario.launchSite.name,
+          scenarioId: scenario.id
+        })
+      });
+
+      if (!response.ok) {
+        const details = (await response.text()).trim();
+        throw new Error(`Launch failed (${response.status}): ${details || response.statusText}`);
+      }
+
+      const satellite = await response.json();
+      pendingSatelliteSelection.current = satellite.id;
+      setMissionSatelliteId(satellite.id);
+      setSelectedGroundStationId(scenario.launchSite.id);
+      await fetchMission(satellite.id);
+    } catch (error) {
+      setScenarioError(error instanceof Error ? error.message : "Launch failed");
+    } finally {
+      setLaunching(false);
+    }
+  };
 
   // Calculate the countdown timer for the next LOS or AOS based on the current contact status
   useEffect(() => {
@@ -609,6 +719,9 @@ function Main() {
       const data = await response.json();
       console.log("Payload released successfully.", data);
       setPayloadDeployed(true);
+      if (selectedSatelliteId === missionSatelliteId) {
+        await fetchMission(selectedSatelliteId);
+      }
     }
   };
 
@@ -656,7 +769,7 @@ function Main() {
           navigationHelpButton={false}
         >
           {/* SATELLITES */}
-          {satelliteData.map((satellite, index) => (
+          {visibleSatellites.map((satellite, index) => (
             <Entity
               key={`satellite-${satellite.id ?? index}`}
               id={`satellite-${satellite.id ?? index}`}
@@ -674,7 +787,7 @@ function Main() {
           ))}
 
           {/* GROUND STATIONS */}
-          {groundStationData.map((station, index) => (
+          {visibleGroundStations.map((station, index) => (
             <Entity
               key={`ground-station-${station.id ?? index}`}
               id={`ground-station-${station.id ?? index}`}
@@ -689,8 +802,43 @@ function Main() {
               />
             </Entity>
           ))}
+
+          {/* SCENARIO TARGET ZONES */}
+          {scenario?.objectives.filter(objective => objective.type === "DEPLOY_PAYLOAD").map(objective => (
+            <Entity
+              key={`objective-${objective.id}`}
+              id={`objective-${objective.id}`}
+              position={Cartesian3.fromDegrees(objective.parameters.longitude, objective.parameters.latitude)}
+              name="Payload Target"
+              description={objective.description}
+            >
+              <EllipseGraphics
+                semiMajorAxis={objective.parameters.radiusKm * 1000}
+                semiMinorAxis={objective.parameters.radiusKm * 1000}
+                height={0}
+                material={TARGET_ZONE_COLOR}
+                outline
+                outlineColor={Color.ORANGE}
+              />
+            </Entity>
+          ))}
         </Viewer>
       </div>
+
+      {/* SCENARIO */}
+      {scenario && (
+        <ScenarioPanel
+          scenario={scenario}
+          mission={mission}
+          satellite={satelliteData.find(satellite => satellite.id === missionSatelliteId)}
+          launching={launching}
+          error={scenarioError}
+          onLaunch={launchScenarioSatellite}
+        />
+      )}
+      {!scenario && scenarioError && (
+        <div className="absolute top-20 right-4 w-90 z-10 bg-slate-900/80 backdrop-blur-md border border-red-500 rounded-lg p-4 text-xs text-red-400" role="alert">{scenarioError}</div>
+      )}
 
       {/* HEADER */}
       <div className="absolute top-0 inset-x-0 h-14 z-10 bg-slate-900/80 backdrop-blur-md border-b border-slate-700 flex justify-between items-center px-6 shadow-lg">
@@ -798,7 +946,7 @@ function Main() {
 
             {/* Ground Stations */}
             <div className="flex flex-col gap-4">
-              {groundStationData.map((data, index) => {
+              {visibleGroundStations.map((data, index) => {
                 const isActive = selectedGroundStationId === data.id;
                 return (
                   <button
@@ -817,7 +965,7 @@ function Main() {
 
             {/* Satellites */}
             <div className="flex flex-col gap-4">
-              {satelliteData.map((data, index) => {
+              {visibleSatellites.map((data, index) => {
                 const isActive = selectedSatelliteId === data.id;
 
                 return (
@@ -851,11 +999,11 @@ function Main() {
               <div className="flex flex-col gap-2 font-mono text-sm">
                 <div className="flex justify-between">
                   <span className="text-slate-400">VELOCITY:</span>
-                  <span>{activeData.velocity?.toFixed(2) ?? 0} km/s</span>
+                  <span>{formatNumber(activeData.velocity, 2)} m/s</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-400">ALTITUDE:</span>
-                  <span>{activeData.altitude?.toFixed(2) ?? 0} km</span>
+                  <span>{formatNumber(activeData.altitude, 2)} m</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-400">LATITUDE:</span>
