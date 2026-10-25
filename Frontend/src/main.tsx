@@ -1,5 +1,6 @@
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import MissionControl, { isMissionControlRoute } from "./pages/MissionControl";
 
 const container = document.getElementById("wrapper");
 
@@ -8,4 +9,5 @@ if (!container) {
 }
 
 const root = ReactDOM.createRoot(container);
-root.render(<App />);
+const path = window.location.pathname;
+root.render(isMissionControlRoute(path) ? <MissionControl /> : <App />);

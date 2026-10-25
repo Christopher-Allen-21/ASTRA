@@ -32,7 +32,8 @@ import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class OrbitalSimulationService {
-    private static final int ORBIT_PATH_SEGMENTS = 120;
+    private static final int MIN_ORBIT_PATH_SEGMENTS = 360;
+    private static final int MAX_ORBIT_PATH_SEGMENTS = 720;
 
     private final SatelliteRepository satelliteRepository;
 
@@ -177,16 +178,28 @@ public class OrbitalSimulationService {
     }
 
     private List<OrbitPathPoint> calculateOrbitPath(KeplerianPropagator propagator, AbsoluteDate currentDate) {
-        SpacecraftState currentState = propagator.propagate(currentDate);
-        double orbitalPeriod = currentState.getOrbit().getKeplerianPeriod();
+        KeplerianOrbit currentOrbit = new KeplerianOrbit(propagator.propagate(currentDate).getOrbit());
         Frame inertialFrame = FramesFactory.getEME2000();
         Frame earthFrame = FramesFactory.getITRF(IERSConventions.IERS_2010, true);
         var inertialToEarthFixed = inertialFrame.getTransformTo(earthFrame, currentDate);
-        List<OrbitPathPoint> points = new ArrayList<>(ORBIT_PATH_SEGMENTS + 1);
+        int segments = Math.min(MAX_ORBIT_PATH_SEGMENTS, MIN_ORBIT_PATH_SEGMENTS + (int) Math.ceil(MIN_ORBIT_PATH_SEGMENTS * currentOrbit.getE()));
+        List<OrbitPathPoint> points = new ArrayList<>(segments + 1);
 
-        for (int index = 0; index <= ORBIT_PATH_SEGMENTS; index++) {
-            AbsoluteDate sampleDate = currentDate.shiftedBy(orbitalPeriod * index / ORBIT_PATH_SEGMENTS);
-            Vector3D inertialPosition = propagator.propagate(sampleDate).getPosition(inertialFrame);
+        // Equal true-anomaly spacing keeps highly eccentric curves from having large gaps near apoapsis.
+        for (int index = 0; index <= segments; index++) {
+            double trueAnomaly = currentOrbit.getTrueAnomaly() + 2.0 * Math.PI * index / segments;
+            KeplerianOrbit sampleOrbit = new KeplerianOrbit(
+                    currentOrbit.getA(),
+                    currentOrbit.getE(),
+                    currentOrbit.getI(),
+                    currentOrbit.getPerigeeArgument(),
+                    currentOrbit.getRightAscensionOfAscendingNode(),
+                    trueAnomaly,
+                    PositionAngleType.TRUE,
+                    inertialFrame,
+                    currentDate,
+                    currentOrbit.getMu());
+            Vector3D inertialPosition = sampleOrbit.getPosition(inertialFrame);
             Vector3D position = inertialToEarthFixed.transformPosition(inertialPosition);
             points.add(new OrbitPathPoint(position.getX(), position.getY(), position.getZ()));
         }
@@ -196,13 +209,7 @@ public class OrbitalSimulationService {
 
     public Satellite propagateSatellite(Long satelliteId, double seconds) {
 
-        Satellite satellite =
-                satelliteRepository
-                        .findById(satelliteId)
-                        .orElseThrow(() ->
-                                new IllegalArgumentException(
-                                        "Satellite not found: "
-                                                + satelliteId));
+        Satellite satellite = satelliteRepository.findById(satelliteId).orElseThrow(() -> new IllegalArgumentException("Satellite not found: " + satelliteId));
 
         KeplerianPropagator propagator = propagators.get(satelliteId);
 
@@ -222,6 +229,7 @@ public class OrbitalSimulationService {
         updateSatelliteState(satellite, propagator, nextDate);
 
         simulationDates.put(satelliteId, nextDate);
+        orbitPaths.put(satelliteId, calculateOrbitPath(propagator, nextDate));
 
         return satellite;
     }
@@ -242,16 +250,9 @@ public class OrbitalSimulationService {
 
     private void updateGeodeticPosition(Satellite satellite, SpacecraftState state, AbsoluteDate date) {
 
-        Frame earthFrame =
-                FramesFactory.getITRF(
-                        IERSConventions.IERS_2010,
-                        true);
+        Frame earthFrame = FramesFactory.getITRF(IERSConventions.IERS_2010, true);
 
-        OneAxisEllipsoid earth =
-                new OneAxisEllipsoid(
-                        Constants.WGS84_EARTH_EQUATORIAL_RADIUS,
-                        Constants.WGS84_EARTH_FLATTENING,
-                        earthFrame);
+        OneAxisEllipsoid earth = new OneAxisEllipsoid(Constants.WGS84_EARTH_EQUATORIAL_RADIUS, Constants.WGS84_EARTH_FLATTENING, earthFrame);
 
         Vector3D position = state.getPosition(earthFrame);
 
@@ -288,6 +289,16 @@ public class OrbitalSimulationService {
 
         if (satellite.getMeanAnomaly() == null) {
             throw new IllegalArgumentException("meanAnomaly is null");
+        }
+
+        double semiMajorAxis = satellite.getSemiMajorAxis();
+        double eccentricity = satellite.getEccentricity();
+        if (Double.isFinite(semiMajorAxis)
+                && Double.isFinite(eccentricity)
+                && eccentricity >= 0.0
+                && eccentricity < 1.0
+                && semiMajorAxis * (1.0 - eccentricity) <= Constants.WGS84_EARTH_EQUATORIAL_RADIUS) {
+            throw new IllegalArgumentException("Orbit perigee must be above Earth's equatorial radius");
         }
     }
 

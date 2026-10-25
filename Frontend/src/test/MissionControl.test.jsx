@@ -2,7 +2,7 @@ import React from "react";
 import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom";
-import App from "../App";
+import MissionControl from "../pages/MissionControl";
 
 // Mock CSS, resium, cesium, pause button, and some satellite and ground station data
 // Testing doesn't support webGL which is why cesium and resium have to be mocked
@@ -136,7 +136,7 @@ describe("App Component - Astra Mission Control", () => {
   });
 
   test("Simulation speed sends a backend command and confirms the selected speed", async () => {
-    render(<App />);
+    render(<MissionControl />);
     
     await waitFor(() => expect(screen.getByRole("button", { name: "1×" })).toHaveAttribute("aria-pressed", "true"));
     fireEvent.click(screen.getByRole("button", { name: "10×" }));
@@ -147,7 +147,7 @@ describe("App Component - Astra Mission Control", () => {
   });
 
   test("Failed speed commands show an error and preserve the confirmed speed", async () => {
-    render(<App />);
+    render(<MissionControl />);
     
     await waitFor(() => expect(screen.getByRole("button", { name: "1×" })).toHaveAttribute("aria-pressed", "true"));
     global.fetch.mockResolvedValueOnce({ ok: false });
@@ -158,13 +158,13 @@ describe("App Component - Astra Mission Control", () => {
   });
 
   test("Header is rendered and site loads without crashing", () => {
-    render(<App />);
+    render(<MissionControl />);
     expect(screen.getByText("ASTRA MISSION CONTROL")).toBeInTheDocument();
     expect(screen.getByTestId("mock-viewer")).toBeInTheDocument();
   });
 
   test("Frontend successfully fetches and displays satellite and ground station data on load", async () => {
-    render(<App />);
+    render(<MissionControl />);
 
     await waitFor(() => {
       expect(screen.getByText("Johnson Space Center")).toBeInTheDocument();
@@ -180,7 +180,7 @@ describe("App Component - Astra Mission Control", () => {
   });
 
   test("API is called and dashboard updates when TOGGLE SOLAR PANELS is clicked", async () => {
-    render(<App />);
+    render(<MissionControl />);
 
     await waitFor(() => expect(screen.getByText("STARLINK-1001")).toBeInTheDocument());
 
@@ -209,7 +209,7 @@ describe("App Component - Astra Mission Control", () => {
   });
 
   test("API is called and dashboard updates when DEPLOY PAYLOAD is clicked", async () => {
-    render(<App />);
+    render(<MissionControl />);
 
     const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
 

@@ -269,6 +269,23 @@ class SatelliteServiceTest {
         verifyNoInteractions(repository, scenarioEngine);
     }
 
+    @Test
+    void creationRejectsStandardHighlyEllipticalOrbitThatIntersectsEarth() {
+        CreateSatelliteRequest request = CreateSatelliteRequest.of(
+                "Elliptical satellite", 100.0, OrbitAltitudeType.LEO, OrbitPathType.HIGHLY_ELLIPTICAL,
+                null, null, null, null, null, null);
+
+        ResponseStatusException error = assertThrows(
+                ResponseStatusException.class,
+                () -> service.createSatellite(request));
+
+        assertAll(
+                () -> assertEquals(400, error.getStatusCode().value()),
+                () -> assertTrue(error.getReason().contains(
+                        "semiMajorAxis and eccentricity must place the orbit perigee above Earth's equatorial radius")),
+                () -> verifyNoInteractions(repository, orbit, eventPublisher));
+    }
+
             @Test
             void creationRejectsInvalidCustomOrbitalElements() {
             CreateSatelliteRequest[] invalidRequests = {
