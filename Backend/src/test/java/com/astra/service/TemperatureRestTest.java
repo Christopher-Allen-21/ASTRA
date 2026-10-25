@@ -4,7 +4,10 @@ import com.astra.config.OrekitConfig;
 import com.astra.controller.SatelliteController;
 import com.astra.model.Satellite;
 import com.astra.repository.ContactWindowRepository;
+import com.astra.repository.GroundStationRepository;
 import com.astra.repository.SatelliteRepository;
+import com.astra.repository.ScenarioRepository;
+import com.astra.service.scenario.ScenarioEngine;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
@@ -47,7 +50,8 @@ class TemperatureRestTest {
 
         var mvc = MockMvcBuilders.standaloneSetup(
             new SatelliteController(new SatelliteService(repository, mock(ContactWindowRepository.class), simulation,
-                mock(ApplicationEventPublisher.class)))).build();
+                mock(ApplicationEventPublisher.class), mock(GroundStationRepository.class),
+                mock(ScenarioRepository.class), mock(ScenarioEngine.class)))).build();
         mvc.perform(get("/api/satellites/1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.temperature").value(satellite.getTemperature()));

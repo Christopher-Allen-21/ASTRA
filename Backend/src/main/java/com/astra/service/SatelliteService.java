@@ -1,11 +1,16 @@
 package com.astra.service;
 
 import com.astra.dto.CreateSatelliteRequest;
+import com.astra.model.GroundStation;
 import com.astra.model.OrbitAltitudeType;
 import com.astra.model.OrbitPathType;
 import com.astra.model.Satellite;
+import com.astra.model.Scenario;
 import com.astra.repository.ContactWindowRepository;
+import com.astra.repository.GroundStationRepository;
 import com.astra.repository.SatelliteRepository;
+import com.astra.repository.ScenarioRepository;
+import com.astra.service.scenario.ScenarioEngine;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -24,13 +29,21 @@ public class SatelliteService {
     private final ContactWindowRepository contactWindowRepository;
     private final OrbitalSimulationService orbitalSimulationService;
     private final ApplicationEventPublisher eventPublisher;
+    private final GroundStationRepository groundStationRepository;
+    private final ScenarioRepository scenarioRepository;
+    private final ScenarioEngine scenarioEngine;
 
     public SatelliteService(SatelliteRepository satelliteRepository, ContactWindowRepository contactWindowRepository,
-            OrbitalSimulationService orbitalSimulationService, ApplicationEventPublisher eventPublisher) {
+            OrbitalSimulationService orbitalSimulationService, ApplicationEventPublisher eventPublisher,
+            GroundStationRepository groundStationRepository, ScenarioRepository scenarioRepository,
+            ScenarioEngine scenarioEngine) {
         this.satelliteRepository = satelliteRepository;
         this.contactWindowRepository = contactWindowRepository;
         this.orbitalSimulationService = orbitalSimulationService;
         this.eventPublisher = eventPublisher;
+        this.groundStationRepository = groundStationRepository;
+        this.scenarioRepository = scenarioRepository;
+        this.scenarioEngine = scenarioEngine;
     }
 
     public List<Satellite> getAllSatellites() {
@@ -44,19 +57,66 @@ public class SatelliteService {
     @Transactional
     public Satellite createSatellite(CreateSatelliteRequest request) {
         Satellite satellite = toSatellite(request);
+        Scenario scenario = findScenario(request, satellite.getLaunchSite());
+
+        try {
+            orbitalSimulationService.placeAboveLaunchSite(satellite, satellite.getLaunchSite()); // sets RAAN and mean anomaly
+        } catch (IllegalArgumentException exception) {
+            throw badRequest(exception.getMessage());
+        }
+
         Satellite savedSatellite = satelliteRepository.save(satellite);
 
         orbitalSimulationService.initializeSatellite(savedSatellite); // uses OreKit to set initial geodetic position and velocity and then run simulation
+        orbitalSimulationService.beginLaunchAscent(savedSatellite, savedSatellite.getLaunchSite()); // starts on the pad and climbs to orbit
 
         Satellite initializedSatellite = satelliteRepository.save(satellite);
+        if (scenario != null) {
+            scenarioEngine.startMission(initializedSatellite, scenario);
+        }
         eventPublisher.publishEvent(new PassPredictionRefreshRequested());
         return initializedSatellite;
+    }
+
+    private Scenario findScenario(CreateSatelliteRequest request, GroundStation launchSite) {
+        if (request.getScenarioId() == null) {
+            return null;
+        }
+        Scenario scenario = scenarioRepository.findById(request.getScenarioId())
+                .orElseThrow(() -> badRequest("scenarioId " + request.getScenarioId() + " does not exist"));
+        GroundStation requiredSite = scenario.getLaunchSite();
+        if (requiredSite != null && !requiredSite.getId().equals(launchSite.getId())) {
+            throw badRequest("Scenario '" + scenario.getName() + "' must launch from " + requiredSite.getName());
+        }
+        return scenario;
+    }
+
+    // Users pick the launch site by ground station name, so the name has to identify exactly one station
+    private GroundStation findLaunchSite(String name) {
+        if (name == null || name.isBlank()) {
+            throw badRequest("launchSite is required");
+        }
+        List<GroundStation> matches = groundStationRepository.findByNameIgnoreCase(name.trim());
+        if (matches.isEmpty()) {
+            throw badRequest("launchSite '" + name.trim() + "' is not an existing ground station");
+        }
+        if (matches.size() > 1) {
+            throw badRequest("launchSite '" + name.trim() + "' matches " + matches.size()
+                    + " ground stations; rename them so the launch site is unambiguous");
+        }
+        return matches.get(0);
     }
 
     private Satellite toSatellite(CreateSatelliteRequest request) {
         if (request.getOrbitAltitudeType() == null || request.getOrbitPathType() == null) {
             throw badRequest("orbitAltitudeType and orbitPathType are required");
         }
+
+        GroundStation launchSite = findLaunchSite(request.getLaunchSite());
+
+        // The launch site determines where the satellite starts, so these can't be chosen independently
+        rejectLaunchSiteDerived(request.isRaanProvided(), "raan");
+        rejectLaunchSiteDerived(request.isMeanAnomalyProvided(), "meanAnomaly");
 
         Double batteryLevel = request.getBatteryLevel();
         if (batteryLevel != null
@@ -70,6 +130,7 @@ public class SatelliteService {
         satellite.setBatteryLevel(batteryLevel);
         satellite.setOrbitAltitudeType(request.getOrbitAltitudeType());
         satellite.setOrbitPathType(request.getOrbitPathType());
+        satellite.setLaunchSite(launchSite);
 
         List<String> missingAltitudeParameters = new ArrayList<>();
         List<String> missingPathParameters = new ArrayList<>();
@@ -88,14 +149,10 @@ public class SatelliteService {
             addIfMissing(missingPathParameters, request.getEccentricity(), "eccentricity");
             addIfMissing(missingPathParameters, request.getInclination(), "inclination");
             addIfMissing(missingPathParameters, request.getArgumentOfPerigee(), "argumentOfPerigee");
-            addIfMissing(missingPathParameters, request.getRaan(), "raan");
-            addIfMissing(missingPathParameters, request.getMeanAnomaly(), "meanAnomaly");
         } else {
             rejectCustom(request.isEccentricityProvided(), "eccentricity", "orbitPathType");
             rejectCustom(request.isInclinationProvided(), "inclination", "orbitPathType");
             rejectCustom(request.isArgumentOfPerigeeProvided(), "argumentOfPerigee", "orbitPathType");
-            rejectCustom(request.isRaanProvided(), "raan", "orbitPathType");
-            rejectCustom(request.isMeanAnomalyProvided(), "meanAnomaly", "orbitPathType");
             applyStandardPath(satellite, request.getOrbitPathType());
         }
 
@@ -116,8 +173,6 @@ public class SatelliteService {
             satellite.setEccentricity(request.getEccentricity());
             satellite.setInclination(request.getInclination());
             satellite.setArgumentOfPerigee(request.getArgumentOfPerigee());
-            satellite.setRaan(request.getRaan());
-            satellite.setMeanAnomaly(request.getMeanAnomaly());
         }
 
         validateCustomOrbitalElements(satellite, request);
@@ -137,8 +192,6 @@ public class SatelliteService {
             validateRange(request.getEccentricity(), 0.0, 1.0, false, "eccentricity", "[0, 1)", invalidParameters);
             validateRange(request.getInclination(), 0.0, 180.0, true, "inclination", "[0, 180] degrees", invalidParameters);
             validateRange(request.getArgumentOfPerigee(), 0.0, 360.0, false, "argumentOfPerigee", "[0, 360) degrees", invalidParameters);
-            validateRange(request.getRaan(), 0.0, 360.0, false, "raan", "[0, 360) degrees", invalidParameters);
-            validateRange(request.getMeanAnomaly(), 0.0, 360.0, false, "meanAnomaly", "[0, 360) degrees", invalidParameters);
         }
 
         if (Double.isFinite(satellite.getSemiMajorAxis())
@@ -184,8 +237,6 @@ public class SatelliteService {
 
     private void applyStandardPath(Satellite satellite, OrbitPathType type) {
         satellite.setArgumentOfPerigee(0.0);
-        satellite.setRaan(0.0);
-        satellite.setMeanAnomaly(0.0);
 
         switch (type) {
             case EQUATORIAL -> {
@@ -225,6 +276,12 @@ public class SatelliteService {
         }
     }
 
+    private void rejectLaunchSiteDerived(boolean wasProvided, String field) {
+        if (wasProvided) {
+            throw badRequest(field + " is determined by the launch site and may not be supplied");
+        }
+    }
+
     private ResponseStatusException badRequest(String message) {
         return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
     }
@@ -249,6 +306,7 @@ public class SatelliteService {
         }
 
         contactWindowRepository.deleteBySatelliteId(id);
+        scenarioEngine.removeMission(id);
         satelliteRepository.deleteById(id);
         orbitalSimulationService.removeSatellite(id);
         eventPublisher.publishEvent(new PassPredictionRefreshRequested());

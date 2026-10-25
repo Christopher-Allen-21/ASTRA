@@ -18,20 +18,13 @@ public class OrekitConfig {
         File orekitData = new File("orekit-data");
 
         if (!orekitData.exists()) {
-            throw new IllegalStateException(
-                    "Orekit data directory not found: "
-                            + orekitData.getAbsolutePath());
+            throw new IllegalStateException("Orekit data directory not found: " + orekitData.getAbsolutePath());
         }
 
-        DataProvidersManager manager =
-                DataContext.getDefault()
-                        .getDataProvidersManager();
+        DataProvidersManager manager = DataContext.getDefault().getDataProvidersManager();
 
-        manager.addProvider(
-                new DirectoryCrawler(orekitData));
+        manager.addProvider(new DirectoryCrawler(orekitData));
 
-        System.out.println(
-                "Orekit data loaded from: "
-                        + orekitData.getAbsolutePath());
+        System.out.println("Orekit data loaded from: " + orekitData.getAbsolutePath());
     }
 }

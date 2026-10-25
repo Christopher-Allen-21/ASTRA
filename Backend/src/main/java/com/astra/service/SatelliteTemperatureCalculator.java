@@ -1,4 +1,4 @@
-package com.astra.demo.service;
+package com.astra.service;
 
 /** Stateless, uniform-temperature spherical spacecraft equilibrium model. */
 public final class SatelliteTemperatureCalculator {

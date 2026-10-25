@@ -1,0 +1,160 @@
+import { formatNumber } from "../utils/format";
+
+export type ScenarioObjective = {
+  id: number;
+  description: string;
+  type: string;
+  parameters: Record<string, number>;
+};
+
+export type ScenarioEvent = {
+  id: number;
+  description: string;
+  type: string;
+};
+
+export type Scenario = {
+  id: number;
+  name: string;
+  description: string;
+  launchSite: { id: number; name: string } | null;
+  objectives: ScenarioObjective[];
+  events: ScenarioEvent[];
+};
+
+export type MissionRun = {
+  status: "IN_PROGRESS" | "COMPLETED" | "FAILED";
+  elapsedSeconds: number;
+  completedObjectiveIds: number[];
+  failedObjectiveIds: number[];
+  triggeredEventIds: number[];
+};
+
+const EARTH_MEAN_RADIUS_KM = 6371;
+
+// Great-circle distance between two points, matching the backend's haversine check
+function groundDistanceKm(latitude1: number, longitude1: number, latitude2: number, longitude2: number): number {
+  const toRadians = (degrees: number) => degrees * Math.PI / 180;
+  const deltaLatitude = toRadians(latitude2 - latitude1);
+  const deltaLongitude = toRadians(longitude2 - longitude1);
+  const a = Math.sin(deltaLatitude / 2) ** 2
+    + Math.cos(toRadians(latitude1)) * Math.cos(toRadians(latitude2)) * Math.sin(deltaLongitude / 2) ** 2;
+  return 2 * EARTH_MEAN_RADIUS_KM * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+
+function formatElapsed(seconds: number): string {
+  const total = Math.floor(seconds);
+  const minutes = Math.floor(total / 60).toString().padStart(2, "0");
+  return `${minutes}:${(total % 60).toString().padStart(2, "0")}`;
+}
+
+const statusStyles = {
+  NOT_LAUNCHED: "text-slate-400 border-slate-600",
+  IN_PROGRESS: "text-blue-300 border-blue-400",
+  COMPLETED: "text-green-400 border-green-500",
+  FAILED: "text-red-400 border-red-500"
+};
+
+// Live distance and altitude readouts for a deploy payload objective, so the user knows when to release
+function DeployPayloadGuidance({ parameters, satellite }: { parameters: Record<string, number>; satellite: any }) {
+  const distanceKm = groundDistanceKm(satellite.latitude, satellite.longitude, parameters.latitude, parameters.longitude);
+  const altitudeKm = satellite.altitude / 1000;
+  const minAltitudeKm = parameters.minAltitude == null ? null : parameters.minAltitude / 1000;
+  const maxAltitudeKm = parameters.maxAltitude == null ? null : parameters.maxAltitude / 1000;
+
+  const inRegion = distanceKm <= parameters.radiusKm;
+  const inAltitudeBand = (minAltitudeKm == null || altitudeKm >= minAltitudeKm)
+    && (maxAltitudeKm == null || altitudeKm <= maxAltitudeKm);
+
+  return (
+    <div className="mt-2 flex flex-col gap-1 font-mono text-xs">
+      <div className="flex justify-between">
+        <span className="text-slate-400">DISTANCE TO TARGET:</span>
+        <span className={inRegion ? "text-green-400" : "text-slate-200"}>{formatNumber(distanceKm)} / {formatNumber(parameters.radiusKm)} km</span>
+      </div>
+      {(minAltitudeKm != null || maxAltitudeKm != null) && (
+        <div className="flex justify-between">
+          <span className="text-slate-400">ALTITUDE:</span>
+          <span className={inAltitudeBand ? "text-green-400" : "text-slate-200"}>
+            {formatNumber(altitudeKm)} km ({formatNumber(minAltitudeKm)}–{maxAltitudeKm == null ? "∞" : formatNumber(maxAltitudeKm)})
+          </span>
+        </div>
+      )}
+      {inRegion && inAltitudeBand && (
+        <div className="mt-1 text-center font-bold tracking-wider text-green-400 animate-pulse">IN TARGET ZONE: RELEASE PAYLOAD</div>
+      )}
+    </div>
+  );
+}
+
+type ScenarioPanelProps = {
+  scenario: Scenario;
+  mission: MissionRun | null;
+  satellite: any;
+  launching: boolean;
+  error: string;
+  onLaunch: () => void;
+};
+
+export default function ScenarioPanel({ scenario, mission, satellite, launching, error, onLaunch }: ScenarioPanelProps) {
+  const status = mission?.status ?? "NOT_LAUNCHED";
+  const triggeredEvents = scenario.events.filter(event => mission?.triggeredEventIds.includes(event.id));
+
+  return (
+    <div className="absolute top-20 right-4 w-90 max-h-[calc(100vh-7.5rem)] z-10 bg-slate-900/80 backdrop-blur-md border border-slate-700 rounded-lg p-5 shadow-lg flex flex-col gap-5 overflow-y-auto overscroll-contain">
+      <div>
+        <div className="flex items-center justify-between border-b border-slate-700 pb-2 mb-3">
+          <h2 className="text-xs font-bold tracking-widest text-slate-400">MISSION BRIEFING</h2>
+          <span className={`px-2 py-0.5 border rounded text-[10px] font-bold tracking-wider ${statusStyles[status]}`}>{status.replace("_", " ")}</span>
+        </div>
+        <h3 className="text-sm font-bold text-blue-300">{scenario.name}</h3>
+        <p className="mt-2 text-xs text-slate-300">{scenario.description}</p>
+        {scenario.launchSite && (
+          <p className="mt-2 text-xs font-mono"><span className="text-slate-400">LAUNCH SITE:</span> {scenario.launchSite.name}</p>
+        )}
+        {mission && (
+          <p className="mt-1 text-xs font-mono"><span className="text-slate-400">MISSION CLOCK:</span> T+ {formatElapsed(mission.elapsedSeconds)}</p>
+        )}
+      </div>
+
+      <div>
+        <h2 className="text-xs font-bold tracking-widest text-slate-400 border-b border-slate-700 pb-2 mb-3">OBJECTIVES</h2>
+        <ul className="flex flex-col gap-3">
+          {scenario.objectives.map(objective => {
+            const completed = mission?.completedObjectiveIds.includes(objective.id);
+            const failed = mission?.failedObjectiveIds.includes(objective.id);
+            return (
+              <li key={objective.id} className="text-xs">
+                <div className="flex gap-2">
+                  <span className={completed ? "text-green-400" : failed ? "text-red-400" : "text-slate-500"}>
+                    {completed ? "✓" : failed ? "✗" : "○"}
+                  </span>
+                  <span>{objective.description}</span>
+                </div>
+                {objective.type === "DEPLOY_PAYLOAD" && mission?.status === "IN_PROGRESS" && !completed && !failed && satellite && (
+                  <DeployPayloadGuidance parameters={objective.parameters} satellite={satellite} />
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+
+      {triggeredEvents.length > 0 && (
+        <div>
+          <h2 className="text-xs font-bold tracking-widest text-slate-400 border-b border-slate-700 pb-2 mb-3">ALERTS</h2>
+          <ul className="flex flex-col gap-2 text-xs text-yellow-400">
+            {triggeredEvents.map(event => <li key={event.id}>⚠ {event.description}</li>)}
+          </ul>
+        </div>
+      )}
+
+      {!mission && (
+        <button onClick={onLaunch} disabled={launching} className="px-4 py-3 border bg-blue-600 border-blue-500 hover:bg-blue-500 disabled:opacity-50 cursor-pointer transition-colors rounded text-sm font-bold tracking-widest">
+          {launching ? "LAUNCHING..." : `LAUNCH FROM ${scenario.launchSite?.name.toUpperCase() ?? "LAUNCH SITE"}`}
+        </button>
+      )}
+      {error && <p className="text-xs text-red-400" role="alert">{error}</p>}
+    </div>
+  );
+}

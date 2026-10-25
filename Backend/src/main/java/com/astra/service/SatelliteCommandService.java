@@ -2,6 +2,8 @@ package com.astra.service;
 
 import com.astra.model.Satellite;
 import com.astra.repository.SatelliteRepository;
+import com.astra.service.scenario.MissionAction;
+import com.astra.service.scenario.ScenarioEngine;
 import org.springframework.stereotype.Service;
 
 import java.util.Optional;
@@ -10,9 +12,11 @@ import java.util.Optional;
 public class SatelliteCommandService {
 
     private final SatelliteRepository satelliteRepository;
+    private final ScenarioEngine scenarioEngine;
 
-    public SatelliteCommandService(SatelliteRepository satelliteRepository) {
+    public SatelliteCommandService(SatelliteRepository satelliteRepository, ScenarioEngine scenarioEngine) {
         this.satelliteRepository = satelliteRepository;
+        this.scenarioEngine = scenarioEngine;
     }
 
     public Optional<Satellite> changeAltitude(Long satelliteId, Double altitude) {
@@ -68,7 +72,9 @@ public class SatelliteCommandService {
         return satelliteRepository.findById(satelliteId)
                 .map(satellite -> {
                     satellite.setPayloadDeployed(true);
-                    return satelliteRepository.save(satellite);
+                    Satellite saved = satelliteRepository.save(satellite);
+                    scenarioEngine.onAction(saved, MissionAction.PAYLOAD_DEPLOYED);
+                    return saved;
                 });
     }
 
@@ -76,7 +82,9 @@ public class SatelliteCommandService {
         return satelliteRepository.findById(satelliteId)
                 .map(satellite -> {
                     satellite.setSolarPanelsDeployed(!satellite.getSolarPanelsDeployed());
-                    return satelliteRepository.save(satellite);
+                    Satellite saved = satelliteRepository.save(satellite);
+                    scenarioEngine.onAction(saved, MissionAction.SOLAR_PANELS_TOGGLED);
+                    return saved;
                 });
     }
 }

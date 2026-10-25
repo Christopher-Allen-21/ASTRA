@@ -2,16 +2,22 @@ package com.astra.controller;
 
 import com.astra.dto.CreateSatelliteRequest;
 import com.astra.repository.ContactWindowRepository;
+import com.astra.repository.GroundStationRepository;
 import com.astra.repository.SatelliteRepository;
+import com.astra.repository.ScenarioRepository;
+import com.astra.model.GroundStation;
 import com.astra.model.Satellite;
 import com.astra.service.OrbitalSimulationService;
 import com.astra.service.SatelliteService;
+import com.astra.service.scenario.ScenarioEngine;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.server.ResponseStatusException;
+
+import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
@@ -23,18 +29,31 @@ import static org.mockito.Mockito.mock;
 class SatelliteControllerTest {
     private final SatelliteService satelliteService = mock(SatelliteService.class);
 
+    private static SatelliteService serviceWith(SatelliteRepository repository, OrbitalSimulationService orbit) {
+        GroundStationRepository groundStations = mock(GroundStationRepository.class);
+        GroundStation launchSite = new GroundStation();
+        launchSite.setId(1L);
+        launchSite.setName("Johnson Space Center");
+        launchSite.setLatitude(29.5593);
+        launchSite.setLongitude(-95.09);
+        launchSite.setAltitude(0.0);
+        when(groundStations.findByNameIgnoreCase("Johnson Space Center")).thenReturn(List.of(launchSite));
+        return new SatelliteService(repository, mock(ContactWindowRepository.class), orbit,
+                mock(ApplicationEventPublisher.class), groundStations, mock(ScenarioRepository.class),
+                mock(ScenarioEngine.class));
+    }
+
     @Test
     void batteryLevelOutsideCreationRangeReturnsBadRequestBeforeSaving() throws Exception {
         SatelliteRepository repository = mock(SatelliteRepository.class);
         OrbitalSimulationService orbit = mock(OrbitalSimulationService.class);
-        SatelliteService realService = new SatelliteService(repository,
-                mock(ContactWindowRepository.class), orbit, mock(ApplicationEventPublisher.class));
+        SatelliteService realService = serviceWith(repository, orbit);
         var mvc = MockMvcBuilders.standaloneSetup(new SatelliteController(realService)).build();
 
         for (String batteryLevel : new String[] {"-1", "0", "0.99", "100.01", "101", "\"NaN\"", "\"Infinity\""}) {
             mvc.perform(post("/api/satellites")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"orbitAltitudeType\":\"LEO\",\"orbitPathType\":\"POLAR\","
+                    .content("{\"launchSite\":\"Johnson Space Center\",\"orbitAltitudeType\":\"LEO\",\"orbitPathType\":\"POLAR\","
                             + "\"batteryLevel\":" + batteryLevel + "}"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.message").value("batteryLevel must be between 1 and 100 inclusive"));
@@ -46,15 +65,13 @@ class SatelliteControllerTest {
     void creationPersistsBatteryLevelIncludingRangeBoundaries() throws Exception {
         SatelliteRepository repository = mock(SatelliteRepository.class);
         when(repository.save(any(Satellite.class))).thenAnswer(call -> call.getArgument(0));
-        SatelliteService realService = new SatelliteService(repository,
-                mock(ContactWindowRepository.class), mock(OrbitalSimulationService.class),
-                mock(ApplicationEventPublisher.class));
+        SatelliteService realService = serviceWith(repository, mock(OrbitalSimulationService.class));
         var mvc = MockMvcBuilders.standaloneSetup(new SatelliteController(realService)).build();
 
         for (double batteryLevel : new double[] {1.0, 50.5, 100.0}) {
             mvc.perform(post("/api/satellites")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"orbitAltitudeType\":\"LEO\",\"orbitPathType\":\"POLAR\","
+                    .content("{\"launchSite\":\"Johnson Space Center\",\"orbitAltitudeType\":\"LEO\",\"orbitPathType\":\"POLAR\","
                             + "\"batteryLevel\":" + batteryLevel + "}"))
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.batteryLevel").value(batteryLevel));
@@ -81,7 +98,7 @@ class SatelliteControllerTest {
     @Test
     void customOrbitValidationReturnsMissingParametersInResponse() throws Exception {
         String message = "Missing required parameters: orbitAltitudeType=CUSTOM requires [semiMajorAxis]; "
-                + "orbitPathType=CUSTOM requires [eccentricity, inclination, argumentOfPerigee, raan, meanAnomaly]";
+                + "orbitPathType=CUSTOM requires [eccentricity, inclination, argumentOfPerigee]";
         when(satelliteService.createSatellite(any(CreateSatelliteRequest.class)))
                 .thenThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST, message));
         var mvc = MockMvcBuilders.standaloneSetup(new SatelliteController(satelliteService)).build();
@@ -95,24 +112,19 @@ class SatelliteControllerTest {
 
     @Test
     void predefinedOrbitTypesRejectAllCustomOrbitParameters() throws Exception {
-        SatelliteService realService = new SatelliteService(
-                mock(SatelliteRepository.class),
-                mock(ContactWindowRepository.class),
-                mock(OrbitalSimulationService.class),
-                mock(ApplicationEventPublisher.class));
+        SatelliteService realService = serviceWith(mock(SatelliteRepository.class), mock(OrbitalSimulationService.class));
         var mvc = MockMvcBuilders.standaloneSetup(new SatelliteController(realService)).build();
         String completeOrbitBody = """
                 {
                   "name": "ASTRA-POLAR-LEO-2",
                   "mass": 500.0,
+                  "launchSite": "Johnson Space Center",
                   "orbitAltitudeType": "LEO",
                   "orbitPathType": "POLAR",
                   "semiMajorAxis": 6878137.0,
                   "eccentricity": 0.001,
                   "inclination": 90.0,
                   "argumentOfPerigee": 0.0,
-                  "raan": 0.0,
-                  "meanAnomaly": 0.0,
                   "payloadDeployed": false,
                   "solarPanelsDeployed": false,
                   "temperature": 20.0,
@@ -134,8 +146,11 @@ class SatelliteControllerTest {
 
         for (String parameter : parameters) {
             String typeField = parameter.equals("semiMajorAxis") ? "orbitAltitudeType" : "orbitPathType";
+            String expectedMessage = parameter.equals("raan") || parameter.equals("meanAnomaly")
+                    ? parameter + " is determined by the launch site and may not be supplied"
+                    : parameter + " may only be supplied when " + typeField + " is CUSTOM";
             for (String value : new String[] {"1.0", "null"}) {
-                String body = "{\"name\":\"Test\",\"mass\":100,"
+                String body = "{\"name\":\"Test\",\"mass\":100,\"launchSite\":\"Johnson Space Center\","
                         + "\"orbitAltitudeType\":\"LEO\",\"orbitPathType\":\"EQUATORIAL\","
                         + "\"" + parameter + "\":" + value + "}";
 
@@ -143,24 +158,19 @@ class SatelliteControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                         .andExpect(status().isBadRequest())
-                        .andExpect(jsonPath("$.message")
-                                .value(parameter + " may only be supplied when " + typeField + " is CUSTOM"));
+                        .andExpect(jsonPath("$.message").value(expectedMessage));
             }
         }
     }
 
     @Test
     void customAltitudeBelowEarthRadiusReturnsBadRequest() throws Exception {
-        SatelliteService realService = new SatelliteService(
-                mock(SatelliteRepository.class),
-                mock(ContactWindowRepository.class),
-                mock(OrbitalSimulationService.class),
-                mock(ApplicationEventPublisher.class));
+        SatelliteService realService = serviceWith(mock(SatelliteRepository.class), mock(OrbitalSimulationService.class));
         var mvc = MockMvcBuilders.standaloneSetup(new SatelliteController(realService)).build();
 
         mvc.perform(post("/api/satellites")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\":\"Too low\",\"mass\":500,"
+                .content("{\"name\":\"Too low\",\"mass\":500,\"launchSite\":\"Johnson Space Center\","
                         + "\"orbitAltitudeType\":\"CUSTOM\",\"orbitPathType\":\"EQUATORIAL\","
                         + "\"semiMajorAxis\":160}"))
                 .andExpect(status().isBadRequest())
@@ -170,24 +180,19 @@ class SatelliteControllerTest {
 
     @Test
     void invalidCustomOrbitParametersReturnRangesInBadRequestMessage() throws Exception {
-        SatelliteService realService = new SatelliteService(
-                mock(SatelliteRepository.class),
-                mock(ContactWindowRepository.class),
-                mock(OrbitalSimulationService.class),
-                mock(ApplicationEventPublisher.class));
+        SatelliteService realService = serviceWith(mock(SatelliteRepository.class), mock(OrbitalSimulationService.class));
         var mvc = MockMvcBuilders.standaloneSetup(new SatelliteController(realService)).build();
         String body = """
                 {
                   "name": "Invalid custom orbit",
                   "mass": 500,
+                  "launchSite": "Johnson Space Center",
                   "orbitAltitudeType": "CUSTOM",
                   "orbitPathType": "CUSTOM",
                   "semiMajorAxis": 160,
                   "eccentricity": 1.0,
                   "inclination": 181,
-                  "argumentOfPerigee": 360,
-                  "raan": -1,
-                  "meanAnomaly": 360
+                  "argumentOfPerigee": 360
                 }
                 """;
 
@@ -202,10 +207,6 @@ class SatelliteControllerTest {
                 .andExpect(jsonPath("$.message",
                         org.hamcrest.Matchers.containsString("inclination must be finite and in the range [0, 180] degrees")))
                 .andExpect(jsonPath("$.message",
-                        org.hamcrest.Matchers.containsString("argumentOfPerigee must be finite and in the range [0, 360) degrees")))
-                .andExpect(jsonPath("$.message",
-                        org.hamcrest.Matchers.containsString("raan must be finite and in the range [0, 360) degrees")))
-                .andExpect(jsonPath("$.message",
-                        org.hamcrest.Matchers.containsString("meanAnomaly must be finite and in the range [0, 360) degrees")));
+                        org.hamcrest.Matchers.containsString("argumentOfPerigee must be finite and in the range [0, 360) degrees")));
     }
 }

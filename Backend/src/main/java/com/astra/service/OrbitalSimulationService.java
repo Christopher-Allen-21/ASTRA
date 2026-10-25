@@ -1,5 +1,7 @@
 package com.astra.service;
 
+import com.astra.model.GroundStation;
+import com.astra.model.OrbitPathType;
 import com.astra.model.Satellite;
 import com.astra.repository.SatelliteRepository;
 import com.astra.dto.OrbitPathPoint;
@@ -32,6 +34,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class OrbitalSimulationService {
     private static final int MIN_ORBIT_PATH_SEGMENTS = 360;
     private static final int MAX_ORBIT_PATH_SEGMENTS = 720;
+    static final double LAUNCH_ASCENT_SECONDS = 120.0; // simulation seconds from liftoff to orbit insertion
 
     private final SatelliteRepository satelliteRepository;
 
@@ -40,6 +43,23 @@ public class OrbitalSimulationService {
     private final Map<Long, AbsoluteDate> simulationDates = new ConcurrentHashMap<>();
 
     private final Map<Long, List<OrbitPathPoint>> orbitPaths = new ConcurrentHashMap<>();
+
+    private final Map<Long, LaunchAscent> ascents = new ConcurrentHashMap<>();
+
+    // Climb from the launch site to the orbit insertion point, which sits directly above the site
+    private record LaunchAscent(double siteLatitude, double siteLongitude, double siteAltitude,
+            double insertionLatitude, double insertionLongitude, double insertionAltitude,
+            double orbitalVelocity, double elapsedSeconds) {
+
+        LaunchAscent advancedBy(double seconds) {
+            return new LaunchAscent(siteLatitude, siteLongitude, siteAltitude, insertionLatitude, insertionLongitude,
+                    insertionAltitude, orbitalVelocity, elapsedSeconds + seconds);
+        }
+
+        boolean isComplete() {
+            return elapsedSeconds >= LAUNCH_ASCENT_SECONDS;
+        }
+    }
 
     public OrbitalSimulationService(SatelliteRepository satelliteRepository) {
         this.satelliteRepository = satelliteRepository;
@@ -83,6 +103,104 @@ public class OrbitalSimulationService {
         orbitPaths.put(satellite.getId(), calculateOrbitPath(propagator, initialDate));
     }
 
+    /**
+     * Sets RAAN and mean anomaly so that, at the current instant, the satellite is directly above the
+     * ground station it launches from, on the ascending (northbound) part of its orbit.
+     *
+     * An orbit can only pass over latitudes up to its inclination (or 180° minus it, for retrograde
+     * orbits). For standard path types the inclination is raised to the launch latitude when needed,
+     * as a due-east launch would; a CUSTOM inclination that can't reach the site is rejected.
+     */
+    public void placeAboveLaunchSite(Satellite satellite, GroundStation launchSite) {
+        AbsoluteDate launchDate = new AbsoluteDate(Instant.now().toString(), TimeScalesFactory.getUTC());
+        Frame inertialFrame = FramesFactory.getEME2000();
+        Frame earthFrame = FramesFactory.getITRF(IERSConventions.IERS_2010, true);
+        OneAxisEllipsoid earth = new OneAxisEllipsoid(
+                Constants.WGS84_EARTH_EQUATORIAL_RADIUS,
+                Constants.WGS84_EARTH_FLATTENING,
+                earthFrame);
+
+        GeodeticPoint site = new GeodeticPoint(
+                Math.toRadians(launchSite.getLatitude()),
+                Math.toRadians(launchSite.getLongitude()),
+                launchSite.getAltitude() == null ? 0.0 : launchSite.getAltitude());
+        
+        Vector3D siteDirection = earthFrame.getTransformTo(inertialFrame, launchDate)
+                .transformPosition(earth.transform(site))
+                .normalize();
+
+        double declination = Math.asin(siteDirection.getZ()); // geocentric latitude in the inertial frame
+        double rightAscension = Math.atan2(siteDirection.getY(), siteDirection.getX());
+
+        double inclination = Math.toRadians(satellite.getInclination());
+        if (Math.sin(inclination) < Math.abs(Math.sin(declination)) - 1e-12) {
+            if (satellite.getOrbitPathType() == OrbitPathType.CUSTOM) {
+                throw new IllegalArgumentException(String.format(
+                        "inclination %.2f degrees cannot pass over %s at latitude %.2f degrees",
+                        satellite.getInclination(), launchSite.getName(), launchSite.getLatitude()));
+            }
+            double minimumInclination = Math.abs(declination);
+            inclination = inclination > Math.PI / 2 ? Math.PI - minimumInclination : minimumInclination;
+            satellite.setInclination(Math.toDegrees(inclination));
+        }
+
+        // Spherical trigonometry for the orbit plane through the site: the argument of latitude u is the
+        // angle from the ascending node to the site, and RAAN places that node in inertial space.
+        double sinU = Math.max(-1.0, Math.min(1.0, Math.sin(declination) / Math.sin(inclination)));
+        double argumentOfLatitude = Math.asin(sinU);
+        double raan = rightAscension - Math.atan2(Math.cos(inclination) * sinU, Math.cos(argumentOfLatitude));
+        double argumentOfPerigee = Math.toRadians(satellite.getArgumentOfPerigee());
+
+        KeplerianOrbit orbit = new KeplerianOrbit(
+                satellite.getSemiMajorAxis(),
+                satellite.getEccentricity(),
+                inclination,
+                argumentOfPerigee,
+                raan,
+                argumentOfLatitude - argumentOfPerigee,
+                PositionAngleType.TRUE,
+                inertialFrame,
+                launchDate,
+                Constants.WGS84_EARTH_MU);
+
+        satellite.setRaan(normalizeDegrees(Math.toDegrees(raan)));
+        satellite.setMeanAnomaly(normalizeDegrees(Math.toDegrees(orbit.getMeanAnomaly())));
+    }
+
+    /**
+     * Starts the satellite on its launch pad and has it climb straight up to its orbit insertion point.
+     * The satellite's orbit clock is held at the launch instant during the climb, so it enters orbit
+     * directly above the launch site, where placeAboveLaunchSite put it, and its contact windows stay valid.
+     */
+    public void beginLaunchAscent(Satellite satellite, GroundStation launchSite) {
+        LaunchAscent ascent = new LaunchAscent(
+                launchSite.getLatitude(),
+                launchSite.getLongitude(),
+                launchSite.getAltitude() == null ? 0.0 : launchSite.getAltitude(),
+                satellite.getLatitude(),
+                satellite.getLongitude(),
+                satellite.getAltitude(),
+                satellite.getVelocity(),
+                0.0);
+        ascents.put(satellite.getId(), ascent);
+        applyAscent(satellite, ascent);
+    }
+
+    private void applyAscent(Satellite satellite, LaunchAscent ascent) {
+        double progress = Math.min(1.0, ascent.elapsedSeconds() / LAUNCH_ASCENT_SECONDS);
+        double climb = progress * progress * (3.0 - 2.0 * progress); // eases out of the pad and into orbit
+
+        satellite.setLatitude(ascent.siteLatitude() + (ascent.insertionLatitude() - ascent.siteLatitude()) * climb);
+        satellite.setLongitude(ascent.siteLongitude() + (ascent.insertionLongitude() - ascent.siteLongitude()) * climb);
+        satellite.setAltitude(ascent.siteAltitude() + (ascent.insertionAltitude() - ascent.siteAltitude()) * climb);
+        satellite.setVelocity(ascent.orbitalVelocity() * progress);
+    }
+
+    private static double normalizeDegrees(double degrees) {
+        double normalized = degrees % 360.0;
+        return normalized < 0 ? normalized + 360.0 : normalized;
+    }
+
     public org.orekit.propagation.analytical.KeplerianPropagator getPropagator(Long satelliteId) {
         return propagators.get(satelliteId);
     }
@@ -100,6 +218,7 @@ public class OrbitalSimulationService {
         propagators.remove(satelliteId);
         simulationDates.remove(satelliteId);
         orbitPaths.remove(satelliteId);
+        ascents.remove(satelliteId);
     }
 
     public List<OrbitPathPoint> getOrbitPath(Long satelliteId) {
@@ -151,6 +270,20 @@ public class OrbitalSimulationService {
             propagator = propagators.get(satelliteId);
 
             currentDate = simulationDates.get(satelliteId);
+        }
+
+        LaunchAscent ascent = ascents.get(satelliteId);
+        if (ascent != null) {
+            LaunchAscent advanced = ascent.advancedBy(seconds);
+            if (advanced.isComplete()) {
+                ascents.remove(satelliteId);
+                updateSatelliteState(satellite, propagator, currentDate); // orbit insertion above the launch site
+            } else {
+                ascents.put(satelliteId, advanced);
+                applyAscent(satellite, advanced);
+                satelliteRepository.save(satellite);
+            }
+            return satellite;
         }
 
         AbsoluteDate nextDate = currentDate.shiftedBy(seconds);

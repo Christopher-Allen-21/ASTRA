@@ -3,12 +3,14 @@ package com.astra.service;
 import com.astra.model.Satellite;
 import com.astra.model.GroundStation;
 import com.astra.repository.SatelliteRepository;
+import com.astra.service.scenario.ScenarioEngine;
 import org.springframework.context.event.EventListener;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 
 import org.orekit.frames.Frame;
 import org.orekit.frames.FramesFactory;
 import org.orekit.orbits.KeplerianOrbit;
+import org.orekit.orbits.Orbit;
 import org.orekit.orbits.PositionAngleType;
 import org.orekit.propagation.Propagator;
 import org.orekit.propagation.analytical.KeplerianPropagator;
@@ -36,6 +38,15 @@ public class SimulationScheduler {
     private final PassPredictionService passPredictionService;
 
     private Propagator buildTemporaryPropagator(Satellite satellite) {
+        // Predict from where the satellite is in the simulation now, not from the elements it launched with
+        KeplerianPropagator livePropagator = orbitalSimulationService.getPropagator(satellite.getId());
+        AbsoluteDate simulationDate = orbitalSimulationService.getCurrentSimulationDate(satellite.getId());
+        if (livePropagator != null && simulationDate != null) {
+            // Shifting the immutable initial orbit avoids sharing the live propagator with the simulation tick
+            Orbit initialOrbit = livePropagator.getInitialState().getOrbit();
+            return new KeplerianPropagator(initialOrbit.shiftedBy(simulationDate.durationFrom(initialOrbit.getDate())));
+        }
+
         Frame inertialFrame = FramesFactory.getEME2000();
         AbsoluteDate initialDate = new AbsoluteDate(Instant.now().toString(), TimeScalesFactory.getUTC());
 
@@ -55,6 +66,7 @@ public class SimulationScheduler {
         return new KeplerianPropagator(orbit);
     }
     private final TelemetryWebSocketHandler telemetry;
+    private final ScenarioEngine scenarioEngine;
     private volatile int speedMultiplier = 1;
 
     public int getSpeedMultiplier() {
@@ -74,13 +86,15 @@ public class SimulationScheduler {
             OrbitalSimulationService orbitalSimulationService,
             GroundStationService groundStationService,
             PassPredictionService passPredictionService,
-            TelemetryWebSocketHandler telemetry
+            TelemetryWebSocketHandler telemetry,
+            ScenarioEngine scenarioEngine
     ) {
         this.satelliteRepository = satelliteRepository;
         this.orbitalSimulationService = orbitalSimulationService;
         this.groundStationService = groundStationService;
         this.passPredictionService = passPredictionService;
         this.telemetry = telemetry;
+        this.scenarioEngine = scenarioEngine;
     }
 
 
@@ -124,6 +138,11 @@ public class SimulationScheduler {
 
             try {
                 Satellite updatedSat = orbitalSimulationService.propagateSatellite(satellite.getId(), tickSpeed);
+                try {
+                    scenarioEngine.onTick(updatedSat, tickSpeed);
+                } catch (Exception e) {
+                    System.err.println("Failed to evaluate scenario for satellite " + updatedSat.getId() + ": " + e.getMessage());
+                }
                 List<OrbitPathPoint> orbitPath;
                 try {
                     orbitPath = orbitalSimulationService.getOrbitPath(updatedSat.getId());

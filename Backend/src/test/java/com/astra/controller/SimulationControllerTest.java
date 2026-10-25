@@ -1,5 +1,6 @@
 package com.astra.controller;
 
+import com.astra.service.scenario.ScenarioEngine;
 import com.astra.service.*;
 import com.astra.repository.SatelliteRepository;
 import org.junit.jupiter.api.Test;
@@ -13,7 +14,7 @@ class SimulationControllerTest {
     @Test
     void speedCommandValidatesAndReadsBackSharedState() throws Exception {
         var scheduler = new SimulationScheduler(mock(SatelliteRepository.class), mock(OrbitalSimulationService.class),
-                mock(GroundStationService.class), mock(PassPredictionService.class), mock(TelemetryWebSocketHandler.class));
+                mock(GroundStationService.class), mock(PassPredictionService.class), mock(TelemetryWebSocketHandler.class), mock(ScenarioEngine.class));
         var mvc = MockMvcBuilders.standaloneSetup(new SimulationController(scheduler)).build();
         
         mvc.perform(get("/api/simulation/speed")).andExpect(status().isOk()).andExpect(jsonPath("$.speedMultiplier").value(1));

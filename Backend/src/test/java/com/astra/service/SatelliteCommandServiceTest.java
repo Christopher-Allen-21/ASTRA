@@ -2,6 +2,7 @@ package com.astra.service;
 
 import com.astra.model.Satellite;
 import com.astra.repository.SatelliteRepository;
+import com.astra.service.scenario.ScenarioEngine;
 import org.junit.jupiter.api.Test;
 import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
@@ -9,7 +10,8 @@ import static org.mockito.Mockito.*;
 
 class SatelliteCommandServiceTest {
     private final SatelliteRepository repository = mock(SatelliteRepository.class);
-    private final SatelliteCommandService service = new SatelliteCommandService(repository);
+    private final ScenarioEngine scenarioEngine = mock(ScenarioEngine.class);
+    private final SatelliteCommandService service = new SatelliteCommandService(repository, scenarioEngine);
 
     @Test
     void commandsPersistRequestedValuesAndPreserveIdentity() {
