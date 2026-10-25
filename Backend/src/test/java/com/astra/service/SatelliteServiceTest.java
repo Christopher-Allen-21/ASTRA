@@ -28,8 +28,7 @@ class SatelliteServiceTest {
     private final GroundStationRepository groundStations = mock(GroundStationRepository.class);
     private final ScenarioRepository scenarios = mock(ScenarioRepository.class);
     private final ScenarioEngine scenarioEngine = mock(ScenarioEngine.class);
-    private final SatelliteService service = new SatelliteService(repository, contactWindows, orbit, eventPublisher,
-            groundStations, scenarios, scenarioEngine);
+    private final SatelliteService service = new SatelliteService(repository, contactWindows, orbit, eventPublisher, groundStations, scenarios, scenarioEngine);
     private final GroundStation johnson = groundStation(1L, "Johnson Space Center");
 
     @BeforeEach
@@ -50,8 +49,7 @@ class SatelliteServiceTest {
     // Every satellite must launch from a ground station
     private static CreateSatelliteRequest request(String name, OrbitAltitudeType altitudeType, OrbitPathType pathType,
             Double semiMajorAxis, Double eccentricity, Double inclination, Double argumentOfPerigee) {
-        CreateSatelliteRequest request = CreateSatelliteRequest.of(name, 100.0, altitudeType, pathType,
-                semiMajorAxis, eccentricity, inclination, argumentOfPerigee, null, null);
+        CreateSatelliteRequest request = CreateSatelliteRequest.of(name, 100.0, altitudeType, pathType, semiMajorAxis, eccentricity, inclination, argumentOfPerigee, null, null);
         request.setLaunchSite("Johnson Space Center");
         return request;
     }
@@ -271,53 +269,39 @@ class SatelliteServiceTest {
 
     @Test
     void creationRejectsStandardHighlyEllipticalOrbitThatIntersectsEarth() {
-        CreateSatelliteRequest request = CreateSatelliteRequest.of(
-                "Elliptical satellite", 100.0, OrbitAltitudeType.LEO, OrbitPathType.HIGHLY_ELLIPTICAL,
-                null, null, null, null, null, null);
-
-        ResponseStatusException error = assertThrows(
-                ResponseStatusException.class,
-                () -> service.createSatellite(request));
-
-        assertAll(
-                () -> assertEquals(400, error.getStatusCode().value()),
-                () -> assertTrue(error.getReason().contains(
-                        "semiMajorAxis and eccentricity must place the orbit perigee above Earth's equatorial radius")),
-                () -> verifyNoInteractions(repository, orbit, eventPublisher));
+        CreateSatelliteRequest request = request("Elliptical satellite", OrbitAltitudeType.LEO, OrbitPathType.HIGHLY_ELLIPTICAL, null, null, null, null);
+        ResponseStatusException error = assertThrows(ResponseStatusException.class, () -> service.createSatellite(request));
+        assertAll(() -> assertEquals(400, error.getStatusCode().value()), () -> assertTrue(error.getReason().contains("semiMajorAxis and eccentricity must place the orbit perigee above Earth's equatorial radius")), () -> verifyNoInteractions(repository, orbit, eventPublisher));
     }
 
-            @Test
-            void creationRejectsInvalidCustomOrbitalElements() {
-            CreateSatelliteRequest[] invalidRequests = {
+        @Test
+        void creationRejectsInvalidCustomOrbitalElements() {
+                CreateSatelliteRequest[] invalidRequests = {
                 request("Too small", OrbitAltitudeType.CUSTOM, OrbitPathType.EQUATORIAL, 160.0, null, null, null),
-                request("Invalid eccentricity", OrbitAltitudeType.CUSTOM, OrbitPathType.CUSTOM,
-                    8_000_000.0, 1.0, 30.0, 40.0),
-                request("Invalid inclination", OrbitAltitudeType.CUSTOM, OrbitPathType.CUSTOM,
-                    8_000_000.0, 0.1, 181.0, 40.0),
-                request("Invalid argument", OrbitAltitudeType.CUSTOM, OrbitPathType.CUSTOM,
-                    8_000_000.0, 0.1, 30.0, 360.0),
-                request("Earth-intersecting", OrbitAltitudeType.CUSTOM, OrbitPathType.CUSTOM,
-                    7_000_000.0, 0.1, 30.0, 40.0)
-            };
-            String[] expectedMessages = {
+                request("Invalid eccentricity", OrbitAltitudeType.CUSTOM, OrbitPathType.CUSTOM, 8_000_000.0, 1.0, 30.0, 40.0),
+                request("Invalid inclination", OrbitAltitudeType.CUSTOM, OrbitPathType.CUSTOM, 8_000_000.0, 0.1, 181.0, 40.0),
+                request("Invalid argument", OrbitAltitudeType.CUSTOM, OrbitPathType.CUSTOM, 8_000_000.0, 0.1, 30.0, 360.0),
+                request("Earth-intersecting", OrbitAltitudeType.CUSTOM, OrbitPathType.CUSTOM, 7_000_000.0, 0.1, 30.0, 40.0)
+                };
+                String[] expectedMessages = {
                 "semiMajorAxis must be finite and greater than",
                 "eccentricity must be finite and in the range [0, 1)",
                 "inclination must be finite and in the range [0, 180] degrees",
                 "argumentOfPerigee must be finite and in the range [0, 360) degrees",
                 "orbit perigee above Earth's equatorial radius"
-            };
+                };
 
-            for (int index = 0; index < invalidRequests.length; index++) {
+                for (int index = 0; index < invalidRequests.length; index++) {
                 CreateSatelliteRequest invalidRequest = invalidRequests[index];
                 String expectedMessage = expectedMessages[index];
                 ResponseStatusException exception = assertThrows(ResponseStatusException.class,
-                    () -> service.createSatellite(invalidRequest));
+                        () -> service.createSatellite(invalidRequest));
                 assertEquals(400, exception.getStatusCode().value());
                 assertTrue(exception.getReason().contains(expectedMessage));
-            }
+                }
 
-            verifyNoInteractions(repository, orbit, eventPublisher);
-            }
+                verifyNoInteractions(repository, orbit, eventPublisher);
+        }
 
     @Test
     void updatePreservesSimulationAndDeploymentState() {

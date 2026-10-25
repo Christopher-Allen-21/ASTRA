@@ -28,5 +28,6 @@ public class SolarFlareEventHandler implements ScenarioEventHandler {
     public void apply(Satellite satellite, Map<String, Double> parameters) {
         double batteryLevel = satellite.getBatteryLevel() == null ? 100.0 : satellite.getBatteryLevel();
         satellite.setBatteryLevel(Math.max(0.0, batteryLevel - parameters.getOrDefault("batteryLoss", 50.0)));
+        satellite.setSolarPanelsDeployed(false);
     }
 }
