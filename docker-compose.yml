@@ -1,12 +1,10 @@
-version: '3.8'
-
 services:
   db:
     image: postgres:15-alpine
     container_name: postgres_db
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_PASSWORD: "${DB_PASSWORD:?Set DB_PASSWORD in .env or environment}"
       POSTGRES_DB: appdb
     ports:
       - "4003:5432"
@@ -21,10 +19,10 @@ services:
     ports:
       - "4002:8080"
     environment:
-      - DB_URL=jdbc:postgresql://db:5432/appdb
-      - DB_USERNAME=postgres
-      - DB_PASSWORD=${DB_PASSWORD}
-      - TELEMETRY_ALLOWED_ORIGINS=http://localhost:8080,http://localhost:4001,http://localhost:4002,http://localhost:4003,http://localhost:5173,http://localhost:5174,https://astra.brandonpyle.com,https://astra-backend.brandonpyle.com
+      DB_URL: jdbc:postgresql://db:5432/appdb
+      DB_USERNAME: postgres
+      DB_PASSWORD: "${DB_PASSWORD:?Set DB_PASSWORD in .env or environment}"
+      TELEMETRY_ALLOWED_ORIGINS: http://localhost:8080,http://localhost:4001,http://localhost:4002,http://localhost:4003,http://localhost:5173,http://localhost:5174,https://astra.brandonpyle.com,https://astra-backend.brandonpyle.com
     depends_on:
       - db
     restart: unless-stopped
@@ -33,8 +31,8 @@ services:
     build:
       context: ./Frontend
       args:
-        - VITE_API_URL=${VITE_API_URL}
-        - VITE_WS_URL=${VITE_WS_URL}
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:4002}
+        VITE_WS_URL: ${VITE_WS_URL:-ws://localhost:4002/ws/telemetry}
     container_name: react_vite_frontend
     ports:
       - "4001:80"

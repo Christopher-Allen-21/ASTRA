@@ -2,6 +2,7 @@ import { useMemo, useRef, useState, useEffect } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createPortal } from "react-dom";
 import { MdLocationPin } from "react-icons/md";
+import { API_URL, WS_URL } from "../config/api";
 
 import CreateSatellite from "./CreateSatellite";
 import DeleteSatellite from "./DeleteSatellite";
@@ -66,8 +67,8 @@ function getOffNadirAngle(satellitePosition: Cartesian3): number {
 }
 
 function Main() {
-  const apiUrl = import.meta.env.VITE_API_URL || "https://astra-backend.brandonpyle.com";
-  const wsUrl = import.meta.env.VITE_WS_URL || "wss://astra-backend.brandonpyle.com/ws/telemetry";
+  const apiUrl = API_URL;
+  const wsUrl = WS_URL;
 
   const [simulationSpeed, setSimulationSpeed] = useState<number | null>(null);
   const [speedPending, setSpeedPending] = useState(false);
@@ -75,6 +76,7 @@ function Main() {
   const speedRequestPending = useRef(false);
 
   const [isPaused, setIsPaused] = useState(false);
+  const [pauseLoading, setPauseLoading] = useState(false);
   const [showLatLongLines, setShowLatLongLines] = useState(true);
   const [showOrbitLines, setShowOrbitLines] = useState(true);
   const [cesiumViewer, setCesiumViewer] = useState<any>(null);
@@ -408,7 +410,7 @@ function Main() {
 
   // Calculate the countdown timer for the next LOS or AOS based on the current contact status
   useEffect(() => {
-    if (!contactStatus) return;
+    if (!contactStatus || isPaused) return;
 
     // Check if we are counting down to the next LOS or AOS
     const targetTimeStr = contactStatus.currentlyVisible ? contactStatus.nextLos : contactStatus.nextAos;
@@ -448,7 +450,7 @@ function Main() {
 
     // Clear the timer when component unmounts or status changes
     return () => clearInterval(timer);
-  }, [contactStatus, simulationSpeed]);
+  }, [contactStatus, simulationSpeed,isPaused]);
 
   // Effect to handle selected entity changes, camera tracking, and the popup position
   useEffect(() => {
@@ -594,6 +596,42 @@ function Main() {
   }, [cesiumViewer]);
 
   useEffect(() => {
+    fetch(apiUrl + "/api/simulation/pause")
+    .then(response => response.ok ? response.json() : null)
+    .then(data => {
+      if (data && typeof data.paused === "boolean") {
+        setIsPaused(data.paused);
+      }
+    })
+    .catch(error => console.error("Failed to fetch pause state: ", error));
+  }, [apiUrl]);
+
+  const togglePause = async (nextPaused: boolean) => {
+    setPauseLoading(true);
+    try {
+      const response = await fetch(apiUrl + "/api/simulation/pause", {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({paused: nextPaused})
+      });
+
+      if (!response.ok) throw new Error("Unable to update simulation pause state");
+
+      const data = await response.json();
+
+      setIsPaused(data.paused);
+
+      if (!data.paused && selectedSatelliteId && selectedGroundStationId) {
+        fetchStatus();
+      }
+    } catch (error) {
+      console.error("Error pausing simulation: ", error);
+    } finally {
+      setPauseLoading(false);
+    }
+  }
+
+  useEffect(() => {
     let active = true;
 
     fetch(apiUrl + "/api/simulation/speed")
@@ -661,9 +699,9 @@ function Main() {
     console.log("Fetching contact status...");
     setIsFetching(true);
     try {
-      const res = await fetch(apiUrl + `/api/contacts/status?satelliteId=${selectedSatelliteId}&groundStationId=${selectedGroundStationId}`);
-      if (res.ok) {
-        const data = await res.json();
+      const response = await fetch(apiUrl + `/api/contacts/status?satelliteId=${selectedSatelliteId}&groundStationId=${selectedGroundStationId}`);
+      if (response.ok) {
+        const data = await response.json();
         console.log("Fetched contact status:", data);
         contactReceivedAt.current = Date.now();
         setContactStatus(data);
@@ -858,7 +896,8 @@ function Main() {
             <div className="relative">
               <PauseButton 
                 isPaused={isPaused} 
-                onToggle={(next) => setIsPaused(next)} 
+                disabled={pauseLoading}
+                onToggle={(next) => togglePause(next)} 
                 className="px-3 py-1 rounded-full border bg-slate-800 border-slate-600 hover:bg-slate-700"
               />
             </div>
@@ -895,7 +934,13 @@ function Main() {
 
                   {/* RESUME BUTTON */}
                   <div className="flex justify-center items-center shrink-0">
-                    <button onClick={() => setIsPaused(false)} className="px-8 py-3 border bg-blue-600 border-blue-500 hover:bg-blue-500 cursor-pointer transition-colors rounded text-sm font-bold tracking-widest shadow-lg">RESUME</button>
+                    <button
+                      onClick={() => togglePause(false)}
+                      disabled={pauseLoading}
+                      className="px-8 py-3 border bg-blue-600 border-blue-500 hover:bg-blue-500 cursor-pointer transition-colors rounded text-sm font-bold tracking-widest shadow-lg"
+                      >
+                        RESUME
+                    </button>
                   </div>
                 </div>
               </div>,
@@ -914,7 +959,7 @@ function Main() {
             {[1, 2, 10].map(multiplier => (
               <button key={multiplier} aria-pressed={simulationSpeed === multiplier}
                 disabled={speedPending} onClick={() => changeSimulationSpeed(multiplier)}
-                className={`px-4 py-2 border rounded text-sm disabled:opacity-50 ${simulationSpeed === multiplier ? "bg-blue-900/50 border-blue-400" : "bg-slate-800 border-slate-600"}`}>
+                className={`px-4 py-2 border rounded cursor-pointer text-sm disabled:opacity-50 ${simulationSpeed === multiplier ? "bg-blue-900/50 border-blue-400" : "bg-slate-800 border-slate-600"}`}>
                 {multiplier}×
               </button>
             ))}

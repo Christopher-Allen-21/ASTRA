@@ -66,13 +66,13 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Create .env file
-        run: echo 'DB_PASSWORD=${{ secrets.DB_PASSWORD }}' > .env
-
       - name: Deploy with Docker Compose
+        env:
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          VITE_API_URL: https://astra-backend.brandonpyle.com
+          VITE_WS_URL: wss://astra-backend.brandonpyle.com/ws/telemetry
         run: |
           cd /home/brandon/containers/ASTRA
-          git pull
-          docker compose pull
+          git pull --ff-only
           docker compose up --build -d
           docker image prune -f

@@ -1,24 +1,20 @@
-import React from 'react';
-
 type PauseProps = {
   isPaused?: boolean;
+  disabled?: boolean;
   onToggle?: (next: boolean) => void;
   className?: string;
 };
 
-const PauseButton: React.FC<PauseProps> = ({ isPaused = false, onToggle, className = '' }) => {
-  const handleClick = () => {
-    onToggle && onToggle(!isPaused);
-  };
-
+export default function PauseButton({ isPaused = false, disabled = false, onToggle, className = '' }: PauseProps) {
   return (
     <button
       type="button"
       aria-pressed={isPaused}
       aria-label={isPaused ? 'Resume' : 'Pause'}
-      onClick={handleClick}
+      onClick={() => onToggle?.(!isPaused)}
       className={className}
       title={isPaused ? 'Resume' : 'Pause'}
+      disabled={disabled}
     >
       {isPaused ? (
         // Play Icon
@@ -34,5 +30,3 @@ const PauseButton: React.FC<PauseProps> = ({ isPaused = false, onToggle, classNa
     </button>
   );
 };
-
-export default PauseButton;

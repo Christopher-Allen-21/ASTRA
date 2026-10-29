@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { API_URL } from "../config/api";
 
 type Satellite = {
   id: number;
@@ -6,7 +7,7 @@ type Satellite = {
 };
 
 export default function DeleteSatellite() {
-  const apiUrl = import.meta.env.VITE_API_URL || "https://astra-backend.brandonpyle.com";
+  const apiUrl = API_URL;
   const [satellites, setSatellites] = useState<Satellite[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);

@@ -26,6 +26,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import java.time.Instant;
 import java.util.List;
 import java.util.ArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
 import com.astra.dto.OrbitalTelemetry;
 import com.astra.dto.OrbitPathPoint;
 
@@ -65,8 +66,11 @@ public class SimulationScheduler {
 
         return new KeplerianPropagator(orbit);
     }
+
     private final TelemetryWebSocketHandler telemetry;
     private final ScenarioEngine scenarioEngine;
+
+    private final AtomicBoolean isPaused = new AtomicBoolean(false);
     private volatile int speedMultiplier = 1;
 
     public int getSpeedMultiplier() {
@@ -79,6 +83,15 @@ public class SimulationScheduler {
         }
         speedMultiplier = multiplier;
         return true;
+    }
+
+    public boolean setPaused(boolean paused) {
+        this.isPaused.set(paused);
+        return this.isPaused.get();
+    }
+
+    public boolean isPaused() {
+        return this.isPaused.get();
     }
 
     public SimulationScheduler(
@@ -130,6 +143,10 @@ public class SimulationScheduler {
     @Scheduled(fixedRate = 1000) // Runs once a second
     public void updateSatellites() {
 
+        if (isPaused.get()) {
+            return;
+        }
+        
         List<Satellite> satellites = satelliteRepository.findAll();
         List<OrbitalTelemetry> updates = new ArrayList<>();
         int tickSpeed = speedMultiplier; // Every satellite in this tick uses the same speed.

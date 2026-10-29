@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { API_URL } from "../config/api";
 
 type GroundStation = {
   id: number;
@@ -6,7 +7,7 @@ type GroundStation = {
 };
 
 export default function DeleteGroundStation() {
-  const apiUrl = import.meta.env.VITE_API_URL || "https://astra-backend.brandonpyle.com";
+  const apiUrl = API_URL;
   const [groundStations, setGroundStations] = useState<GroundStation[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);

@@ -17,24 +17,30 @@ The Penn State Masters of Software Engineering (MSE) program includes a culminat
 <img width="1536" height="1024" alt="First Draft Architecture" src="https://github.com/user-attachments/assets/656988c6-4505-414c-b3e0-deec2d51ca69" />
 
 ## Run Locally ##
-- From root:
+
+The root `.env` is used by Docker Compose. If it does not already exist, create it from the local template and set a database password. Keep the existing `.env` if you have already configured one; it contains local credentials and should not be committed.
+
 ```bash
-set -a
-source Backend/.env.example.local
-set +a
+test -f .env || cp .env.example.local .env
+docker compose up --build -d
+```
+
+To run the backend and frontend outside Docker, use the service-specific local templates:
+
+```bash
+# Terminal 1: start only the local database from the repository root
 docker compose up -d db
-```
 
-- From /Backend
-```bash
+# Terminal 2: from Backend
+test -f .env || cp .env.example.local .env
 set -a
-source .env.example.local
+. ./.env
 set +a
-export DB_URL=jdbc:postgresql://localhost:4003/appdb
 ./mvnw spring-boot:run
-```
 
-- From /Frontend
-```bash
+# Terminal 3: from Frontend
+test -f .env || cp .env.example.local .env
 npm run dev
 ```
+
+When code is pushed to `main`, the GitHub Actions deploy job explicitly builds the frontend with the production API and WebSocket URLs. The production database password is provided as a GitHub secret; it is not written to a tracked file.

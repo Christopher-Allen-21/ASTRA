@@ -1,7 +1,8 @@
 import { useState } from "react";
+import { API_URL } from "../config/api";
 
 export default function CreateGroundStation() {
-  const apiUrl = import.meta.env.VITE_API_URL || "https://astra-backend.brandonpyle.com";
+  const apiUrl = API_URL;
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
