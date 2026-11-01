@@ -1,15 +1,43 @@
-import { useState } from "react";
-import { API_URL } from "../config/api";
+import { useEffect, useState } from "react";
+import { API_URL, authFetch } from "../config/Api";
+import { getSimulationReturnPath } from "../utils/navigation";
 
 type OrbitAltitudeType = "LEO" | "MEO" | "GEO" | "ABOVE_GEO" | "CUSTOM";
 type OrbitPathType = "EQUATORIAL" | "INCLINED" | "POLAR" | "SUN_SYNCHRONOUS" | "HIGHLY_ELLIPTICAL" | "CUSTOM";
+type GroundStation = { id: number; name: string };
 
 export default function CreateSatellite() {
   const apiUrl = API_URL;
+  const [groundStations, setGroundStations] = useState<GroundStation[]>([]);
+  const [isLoadingGroundStations, setIsLoadingGroundStations] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
   const [orbitAltitudeType, setOrbitAltitudeType] = useState<OrbitAltitudeType>("LEO");
   const [orbitPathType, setOrbitPathType] = useState<OrbitPathType>("EQUATORIAL");
+
+  useEffect(() => {
+    let isActive = true;
+
+    async function loadGroundStations() {
+      try {
+        const response = await authFetch(`${apiUrl}/api/ground-stations`);
+        if (!response.ok) {
+          throw new Error(`Unable to load ground stations (${response.status}): ${response.statusText}`);
+        }
+
+        const stations: GroundStation[] = await response.json();
+        if (isActive) setGroundStations(stations);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Unable to load ground stations.";
+        if (isActive) setFeedback({ type: "error", message });
+      } finally {
+        if (isActive) setIsLoadingGroundStations(false);
+      }
+    }
+
+    void loadGroundStations();
+    return () => { isActive = false; };
+  }, [apiUrl]);
 
   async function createSatellite(form: HTMLFormElement) {
     const formData = new FormData(form);
@@ -20,6 +48,7 @@ export default function CreateSatellite() {
       name: String(formData.get("name")),
       mass: numberField("mass"),
       batteryLevel: numberField("batteryLevel"),
+      launchSite: String(formData.get("launchSite")),
       orbitAltitudeType: selectedAltitudeType,
       orbitPathType: selectedPathType
     };
@@ -40,7 +69,7 @@ export default function CreateSatellite() {
     setFeedback(null);
 
     try {
-      const response = await fetch(`${apiUrl}/api/satellites`, {
+      const response = await authFetch(`${apiUrl}/api/satellites`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json"
@@ -77,7 +106,7 @@ export default function CreateSatellite() {
         </div>
 
         <div className="flex items-center gap-4">
-          <a href="/" className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">BACK</a>
+          <a href={getSimulationReturnPath()} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">BACK</a>
         </div>
       </div>
 
@@ -90,6 +119,16 @@ export default function CreateSatellite() {
               <input name="name" type="text" placeholder="Name" required className="mt-2 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200" />
               <input name="mass" type="number" step="any" placeholder="Mass" required className="mt-2 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200" />
               <input name="batteryLevel" type="number" min="1" max="100" step="any" placeholder="Battery Level (%)" required className="mt-2 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200" />
+              <label className="mt-2 block text-sm">
+                Launch site
+                <select name="launchSite" required defaultValue="" disabled={isLoadingGroundStations || groundStations.length === 0} className="mt-1 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200">
+                  <option value="" disabled>{isLoadingGroundStations ? "Loading ground stations..." : "Select a ground station"}</option>
+                  {groundStations.map((station) => <option key={station.id} value={station.name}>{station.name}</option>)}
+                </select>
+              </label>
+              {!isLoadingGroundStations && groundStations.length === 0 && (
+                <p className="mt-2 text-sm text-slate-400">Create a ground station before creating a satellite.</p>
+              )}
               <select
                 name="orbitAltitudeType"
                 value={orbitAltitudeType}
@@ -152,7 +191,7 @@ export default function CreateSatellite() {
                   {feedback.message}
                 </p>
               )}
-              <button type="submit" disabled={isSubmitting} className="mt-4 px-4 py-2 bg-blue-500 hover:bg-blue-600 disabled:opacity-50 rounded text-sm font-bold tracking-wider transition-colors">
+              <button type="submit" disabled={isSubmitting || isLoadingGroundStations || groundStations.length === 0} className="mt-4 px-4 py-2 bg-blue-500 hover:bg-blue-600 disabled:opacity-50 rounded text-sm font-bold tracking-wider transition-colors">
                 {isSubmitting ? "Creating..." : "Create"}
               </button>
             </form>

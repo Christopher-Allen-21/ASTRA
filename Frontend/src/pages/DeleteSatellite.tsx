@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { API_URL } from "../config/api";
+import { API_URL, authFetch } from "../config/Api";
+import { getSimulationReturnPath } from "../utils/navigation";
 
 type Satellite = {
   id: number;
@@ -18,7 +19,7 @@ export default function DeleteSatellite() {
 
     async function loadSatellites() {
       try {
-        const response = await fetch(`${apiUrl}/api/satellites`);
+        const response = await authFetch(`${apiUrl}/api/satellites`);
         if (!response.ok) {
           throw new Error(`Unable to load satellites (${response.status}): ${response.statusText}`);
         }
@@ -54,7 +55,7 @@ export default function DeleteSatellite() {
     try {
       const results = await Promise.all(selectedIds.map(async (id) => {
         try {
-          const response = await fetch(`${apiUrl}/api/satellites/${id}`, { method: "DELETE" });
+          const response = await authFetch(`${apiUrl}/api/satellites/${id}`, { method: "DELETE" });
           if (!response.ok) {
             const responseDetails = (await response.text()).trim();
             return { id, error: `Satellite ${id}: ${responseDetails || response.statusText} (${response.status})` };
@@ -88,7 +89,7 @@ export default function DeleteSatellite() {
         </div>
 
         <div className="flex items-center gap-4">
-          <a href="/" className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">BACK</a>
+          <a href={getSimulationReturnPath()} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">BACK</a>
         </div>
       </div>
 

@@ -69,13 +69,16 @@ public class OrbitalSimulationService {
 
         validateOrbitalElements(satellite);
 
-        Frame inertialFrame =
-                FramesFactory.getEME2000();
+        Frame inertialFrame = FramesFactory.getEME2000();
 
-        AbsoluteDate initialDate =
-                new AbsoluteDate(
-                        Instant.now().toString(),
-                        TimeScalesFactory.getUTC());
+        // Resume from the satellite's last saved simulation timestamp if it exists; otherwise use Instant.now()
+        String epochUtc = (satellite.getLastSimulationDateUtc() != null && !satellite.getLastSimulationDateUtc().isBlank())
+                ? satellite.getLastSimulationDateUtc()
+                : Instant.now().toString();
+
+        AbsoluteDate initialDate = new AbsoluteDate(
+                epochUtc,
+                TimeScalesFactory.getUTC());
 
         KeplerianOrbit initialOrbit = new KeplerianOrbit(
                 satellite.getSemiMajorAxis(),
@@ -90,7 +93,7 @@ public class OrbitalSimulationService {
                 Constants.WGS84_EARTH_MU
         );
 
-        System.out.println("Created orbit for satellite: " + satellite.getName());
+        System.out.println("Initialized orbit for satellite: " + satellite.getName() + " at epoch " + epochUtc);
         this.printSatelliteState(satellite, initialOrbit);
 
         KeplerianPropagator propagator = new KeplerianPropagator(initialOrbit);
@@ -104,15 +107,16 @@ public class OrbitalSimulationService {
     }
 
     /**
-     * Sets RAAN and mean anomaly so that, at the current instant, the satellite is directly above the
-     * ground station it launches from, on the ascending (northbound) part of its orbit.
-     *
-     * An orbit can only pass over latitudes up to its inclination (or 180° minus it, for retrograde
-     * orbits). For standard path types the inclination is raised to the launch latitude when needed,
-     * as a due-east launch would; a CUSTOM inclination that can't reach the site is rejected.
+     * Sets RAAN and mean anomaly so that, at the current simulation instant, the satellite is directly
+     * above the ground station it launches from, on the ascending (northbound) part of its orbit.
      */
     public void placeAboveLaunchSite(Satellite satellite, GroundStation launchSite) {
-        AbsoluteDate launchDate = new AbsoluteDate(Instant.now().toString(), TimeScalesFactory.getUTC());
+        String epochUtc = (satellite.getLastSimulationDateUtc() != null && !satellite.getLastSimulationDateUtc().isBlank())
+                ? satellite.getLastSimulationDateUtc()
+                : Instant.now().toString();
+        AbsoluteDate launchDate = new AbsoluteDate(epochUtc, TimeScalesFactory.getUTC());
+        satellite.setLastSimulationDateUtc(epochUtc);
+
         Frame inertialFrame = FramesFactory.getEME2000();
         Frame earthFrame = FramesFactory.getITRF(IERSConventions.IERS_2010, true);
         OneAxisEllipsoid earth = new OneAxisEllipsoid(
@@ -124,7 +128,7 @@ public class OrbitalSimulationService {
                 Math.toRadians(launchSite.getLatitude()),
                 Math.toRadians(launchSite.getLongitude()),
                 launchSite.getAltitude() == null ? 0.0 : launchSite.getAltitude());
-        
+
         Vector3D siteDirection = earthFrame.getTransformTo(inertialFrame, launchDate)
                 .transformPosition(earth.transform(site))
                 .normalize();
@@ -144,8 +148,6 @@ public class OrbitalSimulationService {
             satellite.setInclination(Math.toDegrees(inclination));
         }
 
-        // Spherical trigonometry for the orbit plane through the site: the argument of latitude u is the
-        // angle from the ascending node to the site, and RAAN places that node in inertial space.
         double sinU = Math.max(-1.0, Math.min(1.0, Math.sin(declination) / Math.sin(inclination)));
         double argumentOfLatitude = Math.asin(sinU);
         double raan = rightAscension - Math.atan2(Math.cos(inclination) * sinU, Math.cos(argumentOfLatitude));
@@ -169,8 +171,6 @@ public class OrbitalSimulationService {
 
     /**
      * Starts the satellite on its launch pad and has it climb straight up to its orbit insertion point.
-     * The satellite's orbit clock is held at the launch instant during the climb, so it enters orbit
-     * directly above the launch site, where placeAboveLaunchSite put it, and its contact windows stay valid.
      */
     public void beginLaunchAscent(Satellite satellite, GroundStation launchSite) {
         LaunchAscent ascent = new LaunchAscent(
@@ -201,19 +201,40 @@ public class OrbitalSimulationService {
         return normalized < 0 ? normalized + 360.0 : normalized;
     }
 
-    public org.orekit.propagation.analytical.KeplerianPropagator getPropagator(Long satelliteId) {
+    public KeplerianPropagator getPropagator(Long satelliteId) {
         return propagators.get(satelliteId);
     }
 
-    public org.orekit.time.AbsoluteDate getCurrentSimulationDate(Long satelliteId) {
+    public AbsoluteDate getCurrentSimulationDate(Long satelliteId) {
         return simulationDates.get(satelliteId);
     }
 
     public Instant getSimulationInstant(Long satelliteId) {
         AbsoluteDate date = simulationDates.get(satelliteId);
-        return date == null ? Instant.now() : date.toDate(TimeScalesFactory.getUTC()).toInstant();
+        if (date != null) {
+            return date.toDate(TimeScalesFactory.getUTC()).toInstant();
+        }
+        return satelliteRepository.findById(satelliteId)
+                .map(Satellite::getLastSimulationDateUtc)
+                .filter(utc -> utc != null && !utc.isBlank())
+                .map(Instant::parse)
+                .orElseGet(Instant::now);
     }
 
+    /**
+     * Evicts in-memory Orekit objects when a user's session is paused/hibernated to save RAM.
+     * Note: We keep `ascents` if a satellite is mid-launch so its 120s climb isn't lost on quick reconnects,
+     * and the latest orbital state + timestamp are already persisted on the Satellite entity in PostgreSQL.
+     */
+    public void evictPropagator(Long satelliteId) {
+        propagators.remove(satelliteId);
+        simulationDates.remove(satelliteId);
+        orbitPaths.remove(satelliteId);
+    }
+
+    /**
+     * Completely deletes all state for a satellite when the satellite itself is deleted.
+     */
     public void removeSatellite(Long satelliteId) {
         propagators.remove(satelliteId);
         simulationDates.remove(satelliteId);
@@ -233,7 +254,6 @@ public class OrbitalSimulationService {
         int segments = Math.min(MAX_ORBIT_PATH_SEGMENTS, MIN_ORBIT_PATH_SEGMENTS + (int) Math.ceil(MIN_ORBIT_PATH_SEGMENTS * currentOrbit.getE()));
         List<OrbitPathPoint> points = new ArrayList<>(segments + 1);
 
-        // Equal true-anomaly spacing keeps highly eccentric curves from having large gaps near apoapsis.
         for (int index = 0; index <= segments; index++) {
             double trueAnomaly = currentOrbit.getTrueAnomaly() + 2.0 * Math.PI * index / segments;
             KeplerianOrbit sampleOrbit = new KeplerianOrbit(
@@ -257,7 +277,8 @@ public class OrbitalSimulationService {
 
     public Satellite propagateSatellite(Long satelliteId, double seconds) {
 
-        Satellite satellite = satelliteRepository.findById(satelliteId).orElseThrow(() -> new IllegalArgumentException("Satellite not found: " + satelliteId));
+        Satellite satellite = satelliteRepository.findById(satelliteId)
+                .orElseThrow(() -> new IllegalArgumentException("Satellite not found: " + satelliteId));
 
         KeplerianPropagator propagator = propagators.get(satelliteId);
 
@@ -303,6 +324,11 @@ public class OrbitalSimulationService {
         Vector3D velocity = state.getPVCoordinates().getVelocity();
 
         satellite.setVelocity(velocity.getNorm());
+
+        // Persist the current Mean Anomaly and UTC simulation timestamp so paused sessions resume seamlessly
+        KeplerianOrbit keplerianOrbit = new KeplerianOrbit(state.getOrbit());
+        satellite.setMeanAnomaly(normalizeDegrees(Math.toDegrees(keplerianOrbit.getMeanAnomaly())));
+        satellite.setLastSimulationDateUtc(date.toDate(TimeScalesFactory.getUTC()).toInstant().toString());
 
         updateGeodeticPosition(satellite, state, date);
         satellite.setTemperature(SpacecraftTemperature.celsius(state));

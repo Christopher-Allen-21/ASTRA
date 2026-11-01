@@ -24,6 +24,10 @@ public class MissionRun {
     private Long satelliteId;
 
     @ManyToOne(fetch = FetchType.EAGER, optional = false)
+    @JoinColumn(name = "user_id")
+    private User user;
+
+    @ManyToOne(fetch = FetchType.EAGER, optional = false)
     @JoinColumn(name = "scenario_id")
     private Scenario scenario;
 

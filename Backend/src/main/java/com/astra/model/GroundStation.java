@@ -18,6 +18,10 @@ public class GroundStation {
 
     private String name;
 
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "simulation_session_id")
+    private SimulationSession simulationSession;
+
     private Double latitude;
 
     private Double longitude;

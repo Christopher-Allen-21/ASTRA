@@ -5,6 +5,7 @@ import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,6 +19,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.astra.dto.CreateSatelliteRequest;
 import com.astra.model.Satellite;
+import com.astra.model.SimulationSession;
+import com.astra.service.AuthService;
 import com.astra.service.SatelliteService;
 
 @RestController
@@ -25,14 +28,20 @@ import com.astra.service.SatelliteService;
 public class SatelliteController {
 
     private final SatelliteService satelliteService;
+    private final AuthService authService;
 
-    public SatelliteController(SatelliteService satelliteService) {
+    public SatelliteController(SatelliteService satelliteService, AuthService authService) {
         this.satelliteService = satelliteService;
+        this.authService = authService;
     }
 
     @GetMapping
-    public List<Satellite> getAllSatellites() {
-        return satelliteService.getAllSatellites();
+    public List<Satellite> getAllSatellites(Authentication authentication) {
+        SimulationSession session = authService.getActiveSimulationSessionForUser(authentication.getName());
+        if (session == null) {
+            return List.of();
+        }
+        return satelliteService.getSatellitesForSimulationSession(session);
     }
 
     @GetMapping("/{id}")
@@ -44,9 +53,17 @@ public class SatelliteController {
     }
 
     @PostMapping
-    public ResponseEntity<Satellite> createSatellite(@RequestBody CreateSatelliteRequest request) {
+    public ResponseEntity<Satellite> createSatellite(
+            @RequestBody CreateSatelliteRequest request,
+            Authentication authentication
+    ) {
+        SimulationSession session = authService.getActiveSimulationSessionForUser(
+                authentication == null ? null : authentication.getName());
+        if (session == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Start a simulation session before creating satellites");
+        }
 
-        Satellite createdSatellite = satelliteService.createSatellite(request);
+        Satellite createdSatellite = satelliteService.createSatellite(request, session);
 
         return ResponseEntity.status(HttpStatus.CREATED).body(createdSatellite);
     }

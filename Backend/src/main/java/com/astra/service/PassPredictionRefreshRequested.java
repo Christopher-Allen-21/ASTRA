@@ -1,4 +1,10 @@
 package com.astra.service;
 
-public record PassPredictionRefreshRequested() {
+import java.util.UUID;
+
+public record PassPredictionRefreshRequested(UUID sessionId) {
+
+    public UUID getSessionId() {
+        return sessionId;
+    }
 }

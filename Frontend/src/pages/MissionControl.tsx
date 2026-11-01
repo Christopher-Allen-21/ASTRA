@@ -1,17 +1,19 @@
-import { useMemo, useRef, useState, useEffect } from "react";
+import { useRef, useState, useEffect } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createPortal } from "react-dom";
 import { MdLocationPin } from "react-icons/md";
-import { API_URL, WS_URL } from "../config/api";
+import { API_URL, WS_URL, authFetch, getAuthToken } from "../config/Api";
 
 import CreateSatellite from "./CreateSatellite";
 import DeleteSatellite from "./DeleteSatellite";
 import CreateGroundStation from "./CreateGroundStation";
 import DeleteGroundStation from "./DeleteGroundStation";
 
-import PauseButton from "../components/pause-button";
+import PauseButton from "../components/PauseButton";
 import { formatNumber } from "../utils/format";
-import ScenarioPanel, { type MissionRun, type Scenario } from "../components/scenario-panel";
+import ScenarioPanel, { type MissionRun, type Scenario } from "../components/ScenarioPanel";
+import { getSimulationReturnPath } from "../utils/navigation";
+import { useAuth } from "../context/AuthContext";
 
 import { Viewer, Entity, BillboardGraphics, EllipseGraphics, ModelGraphics } from "resium";
 import Graticule from "cesium-graticule";
@@ -69,6 +71,7 @@ function getOffNadirAngle(satellitePosition: Cartesian3): number {
 function Main() {
   const apiUrl = API_URL;
   const wsUrl = WS_URL;
+  const { setActiveSession, logout, authFetch: authenticatedFetch } = useAuth();
 
   const [simulationSpeed, setSimulationSpeed] = useState<number | null>(null);
   const [speedPending, setSpeedPending] = useState(false);
@@ -77,6 +80,8 @@ function Main() {
 
   const [isPaused, setIsPaused] = useState(false);
   const [pauseLoading, setPauseLoading] = useState(false);
+  const [isChangingMode, setIsChangingMode] = useState(false);
+  const [sessionActionError, setSessionActionError] = useState("");
   const [showLatLongLines, setShowLatLongLines] = useState(true);
   const [showOrbitLines, setShowOrbitLines] = useState(true);
   const [cesiumViewer, setCesiumViewer] = useState<any>(null);
@@ -106,7 +111,10 @@ function Main() {
   const [payloadDeployed, setPayloadDeployed] = useState(true);
 
   // "Scenario #N" on the start screen is the Nth scenario ordered by ID; free play has no number
-  const scenarioNumber = Number(new URLSearchParams(window.location.search).get("scenario"));
+  const scenarioParam = new URLSearchParams(window.location.search).get("scenario");
+  const scenarioNumber = scenarioParam === null && localStorage.getItem("astra_mode") === "SCENARIO"
+    ? 1
+    : Number(scenarioParam);
   const isScenario = Number.isInteger(scenarioNumber) && scenarioNumber >= 1;
   const [scenario, setScenario] = useState<Scenario | null>(null);
   const [scenarioError, setScenarioError] = useState("");
@@ -115,17 +123,37 @@ function Main() {
   const [mission, setMission] = useState<MissionRun | null>(null);
   const pendingSatelliteSelection = useRef<number | null>(null);
 
-  // A scenario only shows its launch site and the satellite launched for it
-  const visibleSatellites = useMemo(
-    () => isScenario ? satelliteData.filter(satellite => satellite.id === missionSatelliteId) : satelliteData,
-    [isScenario, satelliteData, missionSatelliteId]);
-  const visibleGroundStations = useMemo(
-    () => isScenario ? groundStationData.filter(station => station.id === scenario?.launchSite?.id) : groundStationData,
-    [isScenario, groundStationData, scenario]);
+  const visibleSatellites = satelliteData;
+  const visibleGroundStations = groundStationData;
 
   const popupRef = useRef<HTMLDivElement | null>(null);
 
   const JSCPin = `data:image/svg+xml,${encodeURIComponent(renderToStaticMarkup(<MdLocationPin color="#00c950" />))}`;
+
+  const changeMode = async () => {
+    setIsChangingMode(true);
+    setSessionActionError("");
+
+    try {
+      const response = await authenticatedFetch(`${apiUrl}/api/simulation/sessions/end`, { method: "POST" });
+      if (!response.ok) {
+        const details = (await response.text()).trim();
+        throw new Error(details || `Unable to end simulation session (${response.status})`);
+      }
+
+      setActiveSession(null, null);
+      window.history.replaceState(null, "", "/mode-selection");
+    } catch (error) {
+      setSessionActionError(error instanceof Error ? error.message : "Unable to change simulation mode.");
+    } finally {
+      setIsChangingMode(false);
+    }
+  };
+
+  const handleLogout = () => {
+    logout();
+    window.history.replaceState(null, "", "/login");
+  };
 
   useEffect(() => {
     if (!cesiumViewer) return;
@@ -234,7 +262,12 @@ function Main() {
 
   // Connect to WebSocket for live satellite telemetry
   useEffect(() => {
-    const ws = new WebSocket(wsUrl);
+    const url = new URL(wsUrl);
+    const token = getAuthToken();
+    if (token) url.searchParams.set("token", token);
+    const sessionId = localStorage.getItem("astra_session_id");
+    if (sessionId) url.searchParams.set("sessionId", sessionId);
+    const ws = new WebSocket(url.toString());
 
     ws.onopen = () => {
       console.log("Connected to telemetry WebSocket");
@@ -304,16 +337,20 @@ function Main() {
 
   // Get ground station data from the API
   useEffect(() => {
-    fetch(apiUrl + "/api/ground-stations")
-      .then((response) => response.json())
+    authFetch(apiUrl + "/api/ground-stations")
+      .then((response) => {
+        if (!response.ok) throw new Error("Unable to load ground stations");
+        return response.json();
+      })
       .then((data) => {
-        setGroundStationData(data);
+        const groundStations = Array.isArray(data) ? data : [];
+        setGroundStationData(groundStations);
 
-        if (!isScenario && data.length > 0) {
-          setSelectedGroundStationId(data[0].id);
+        if (!isScenario && groundStations.length > 0) {
+          setSelectedGroundStationId(groundStations[0].id);
         }
 
-        console.log(data);
+        console.log(groundStations);
       })
       .catch((error) => {
         console.error("Error fetching ground station data:", error);
@@ -324,7 +361,7 @@ function Main() {
   useEffect(() => {
     if (!isScenario) return;
 
-    fetch(apiUrl + "/api/scenarios")
+    authFetch(apiUrl + "/api/scenarios")
       .then(response => {
         if (!response.ok) throw new Error("Unable to load scenarios");
         return response.json();
@@ -343,7 +380,7 @@ function Main() {
 
   const fetchMission = async (satelliteId: number) => {
     try {
-      const response = await fetch(apiUrl + `/api/satellites/${satelliteId}/mission`);
+      const response = await authFetch(apiUrl + `/api/satellites/${satelliteId}/mission`);
       if (response.ok) setMission(await response.json());
     } catch (error) {
       console.error("Failed to fetch mission progress", error);
@@ -377,7 +414,7 @@ function Main() {
     try {
       // The briefing calls for a LEO EQUATORIAL orbit, which the backend raises to the launch site latitude so the
       // satellite heads due east from the launch site after climbing to orbit
-      const response = await fetch(apiUrl + "/api/satellites", {
+      const response = await authFetch(apiUrl + "/api/satellites", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -596,7 +633,7 @@ function Main() {
   }, [cesiumViewer]);
 
   useEffect(() => {
-    fetch(apiUrl + "/api/simulation/pause")
+    authFetch(apiUrl + "/api/simulation/pause")
     .then(response => response.ok ? response.json() : null)
     .then(data => {
       if (data && typeof data.paused === "boolean") {
@@ -609,7 +646,7 @@ function Main() {
   const togglePause = async (nextPaused: boolean) => {
     setPauseLoading(true);
     try {
-      const response = await fetch(apiUrl + "/api/simulation/pause", {
+      const response = await authFetch(apiUrl + "/api/simulation/pause", {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({paused: nextPaused})
@@ -634,7 +671,7 @@ function Main() {
   useEffect(() => {
     let active = true;
 
-    fetch(apiUrl + "/api/simulation/speed")
+    authFetch(apiUrl + "/api/simulation/speed")
       .then(response => {
         if (!response.ok) throw new Error("Unable to load simulation speed");
         return response.json();
@@ -651,7 +688,7 @@ function Main() {
     setSpeedError("");
 
     try {
-      const response = await fetch(apiUrl + "/api/simulation/speed", {
+      const response = await authFetch(apiUrl + "/api/simulation/speed", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ speedMultiplier: multiplier })
@@ -699,7 +736,7 @@ function Main() {
     console.log("Fetching contact status...");
     setIsFetching(true);
     try {
-      const response = await fetch(apiUrl + `/api/contacts/status?satelliteId=${selectedSatelliteId}&groundStationId=${selectedGroundStationId}`);
+      const response = await authFetch(apiUrl + `/api/contacts/status?satelliteId=${selectedSatelliteId}&groundStationId=${selectedGroundStationId}`);
       if (response.ok) {
         const data = await response.json();
         console.log("Fetched contact status:", data);
@@ -715,7 +752,7 @@ function Main() {
   const toggleSolarPanels = async () => {
     console.log("Toggling solar panels...");
 
-    const response = await fetch(apiUrl + `/api/satellites/${selectedSatelliteId}/commands/toggle-solar-panels?groundStationId=${selectedGroundStationId}`, {
+    const response = await authFetch(apiUrl + `/api/satellites/${selectedSatelliteId}/commands/toggle-solar-panels?groundStationId=${selectedGroundStationId}`, {
       method: "PUT",
       headers: {
         'content-type': 'application/json'
@@ -743,7 +780,7 @@ function Main() {
     }
     console.log("Releasing payload...");
 
-    const response = await fetch(apiUrl + `/api/satellites/${selectedSatelliteId}/commands/deploy-payload?groundStationId=${selectedGroundStationId}`, {
+    const response = await authFetch(apiUrl + `/api/satellites/${selectedSatelliteId}/commands/deploy-payload?groundStationId=${selectedGroundStationId}`, {
       method: "PUT",
       headers: {
         'content-type': 'application/json'
@@ -926,10 +963,19 @@ function Main() {
                   {/* CUSTOMIZATION SECTION */}
                   <div className="flex flex-col shrink-0 gap-3">
                     <h2 className="border-b border-slate-700 pb-2 text-xs font-bold text-slate-400">CUSTOMIZATION</h2>
-                    <a href="/create-satellite" className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">Create Satellite</a>
-                    <a href="/delete-satellite" className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">Delete Satellite</a>
-                    <a href="/create-ground-station" className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">Create Ground Station</a>
-                    <a href="/delete-ground-station" className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">Delete Ground Station</a>
+                    <a href={`/create-satellite?returnTo=${encodeURIComponent(getSimulationReturnPath())}`} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">Create Satellite</a>
+                    <a href={`/delete-satellite?returnTo=${encodeURIComponent(getSimulationReturnPath())}`} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">Delete Satellite</a>
+                    <a href={`/create-ground-station?returnTo=${encodeURIComponent(getSimulationReturnPath())}`} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">Create Ground Station</a>
+                    <a href={`/delete-ground-station?returnTo=${encodeURIComponent(getSimulationReturnPath())}`} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">Delete Ground Station</a>
+                  </div>
+
+                  <div className="flex flex-col shrink-0 gap-3 border-t border-slate-700 pt-4">
+                    <button type="button" onClick={changeMode} disabled={isChangingMode} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 disabled:opacity-50 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">
+                      {isChangingMode ? "CHANGING MODE..." : "CHANGE MODE"}
+                    </button>
+                    <button type="button" onClick={handleLogout} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">
+                      LOG OUT
+                    </button>
                   </div>
 
                   {/* RESUME BUTTON */}
@@ -948,6 +994,7 @@ function Main() {
             )}
           </>
         </div>
+        {sessionActionError && <p role="alert" className="absolute right-6 top-14 text-xs text-red-400">{sessionActionError}</p>}
       </div>
 
       {/* TELEMETRY DASHBOARD */}

@@ -1,6 +1,7 @@
 package com.astra.service;
 
 import com.astra.model.GroundStation;
+import com.astra.model.SimulationSession;
 import com.astra.repository.ContactWindowRepository;
 import com.astra.repository.GroundStationRepository;
 import com.astra.repository.SatelliteRepository;
@@ -11,8 +12,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 public class GroundStationService {
@@ -33,8 +36,21 @@ public class GroundStationService {
         this.scenarioRepository = scenarioRepository;
     }
 
-    public List<GroundStation> getAllGroundStations() {
-        return groundStationRepository.findAll();
+    public List<GroundStation> getAllGroundStations(UUID userId, UUID simulationSessionId) {
+        if (userId == null && simulationSessionId == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "userId or simulationSessionId is required");
+        }
+        return groundStationRepository.findByUserIdOrSimulationSessionId(userId, simulationSessionId);
+    }
+
+    public List<GroundStation> getGroundStationsForSimulationSession(SimulationSession simulationSession) {
+        if (simulationSession == null) {
+            throw new IllegalArgumentException("simulationSession is required");
+        }
+        List<GroundStation> stations = new ArrayList<>(
+                groundStationRepository.findBySimulationSessionId(simulationSession.getId()));
+        stations.addAll(groundStationRepository.findBySimulationSessionIsNull());
+        return stations;
     }
 
     public Optional<GroundStation> getGroundStationById(Long id) {
@@ -43,9 +59,18 @@ public class GroundStationService {
 
     @Transactional
     public GroundStation createGroundStation(GroundStation groundStation) {
+        return createGroundStation(groundStation, null);
+    }
+
+    @Transactional
+    public GroundStation createGroundStation(GroundStation groundStation, SimulationSession simulationSession) {
         groundStation.setName(validateUniqueName(groundStation.getName(), null));
+        groundStation.setSimulationSession(simulationSession);
         GroundStation createdGroundStation = groundStationRepository.save(groundStation);
-        eventPublisher.publishEvent(new PassPredictionRefreshRequested());
+        UUID sessionId = createdGroundStation.getSimulationSession() == null
+                ? null
+                : createdGroundStation.getSimulationSession().getId();
+        eventPublisher.publishEvent(new PassPredictionRefreshRequested(sessionId));
         return createdGroundStation;
     }
 
@@ -95,9 +120,12 @@ public class GroundStationService {
                     "Ground station '" + groundStation.get().getName() + "' is the launch site of a satellite or scenario. Skipping deletion.");
         }
 
+        UUID sessionId = groundStation.get().getSimulationSession() == null
+                ? null
+                : groundStation.get().getSimulationSession().getId();
         contactWindowRepository.deleteByGroundStationId(id);
         groundStationRepository.deleteById(id);
-        eventPublisher.publishEvent(new PassPredictionRefreshRequested());
+        eventPublisher.publishEvent(new PassPredictionRefreshRequested(sessionId));
 
         return true;
     }
