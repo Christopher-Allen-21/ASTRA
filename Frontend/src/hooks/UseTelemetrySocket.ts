@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from "react";
-import { WS_URL, getAuthToken } from "../config/Api";
+import { WS_URL, getAuthToken } from "../config/api";
 
 export interface OrbitPathPoint {
   x: number;

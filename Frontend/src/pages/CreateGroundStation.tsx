@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { API_URL, authFetch } from "../config/Api";
+import { API_URL, authFetch } from "../config/api";
 import { getSimulationReturnPath } from "../utils/navigation";
 
 export default function CreateGroundStation() {

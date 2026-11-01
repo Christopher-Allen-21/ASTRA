@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { useAuth } from "../context/AuthContext";
-import { API_URL } from "../config/Api";
+import { API_URL } from "../config/api";
 
 export const Authenticate: React.FC = () => {
   const { setAuthData } = useAuth();

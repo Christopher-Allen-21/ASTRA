@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { API_URL, authFetch } from "../config/Api";
+import { API_URL, authFetch } from "../config/api";
 import { useAuth, type SimulationMode } from "../context/AuthContext";
 
 interface ModeOption {

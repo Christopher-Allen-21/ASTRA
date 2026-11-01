@@ -2,7 +2,7 @@ import { useRef, useState, useEffect } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createPortal } from "react-dom";
 import { MdLocationPin } from "react-icons/md";
-import { API_URL, WS_URL, authFetch, getAuthToken } from "../config/Api";
+import { API_URL, WS_URL, authFetch, getAuthToken } from "../config/api";
 
 import CreateSatellite from "./CreateSatellite";
 import DeleteSatellite from "./DeleteSatellite";

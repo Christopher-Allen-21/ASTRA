@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { API_URL, authFetch } from "../config/Api";
+import { API_URL, authFetch } from "../config/api";
 import { getSimulationReturnPath } from "../utils/navigation";
 
 type OrbitAltitudeType = "LEO" | "MEO" | "GEO" | "ABOVE_GEO" | "CUSTOM";
