@@ -1,31 +1,41 @@
 package com.astra.service;
 
 import com.astra.model.Satellite;
+import com.astra.model.SimulationSession;
 import com.astra.repository.SatelliteRepository;
 import com.astra.service.scenario.ScenarioEngine;
+import org.springframework.context.ApplicationEventPublisher;
 import org.junit.jupiter.api.Test;
 import java.util.Optional;
+import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class SatelliteCommandServiceTest {
     private final SatelliteRepository repository = mock(SatelliteRepository.class);
     private final ScenarioEngine scenarioEngine = mock(ScenarioEngine.class);
-    private final SatelliteCommandService service = new SatelliteCommandService(repository, scenarioEngine);
+    private final OrbitalSimulationService orbit = mock(OrbitalSimulationService.class);
+    private final ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
+    private final UUID sessionId = UUID.randomUUID();
+    private final SimulationSession session = mock(SimulationSession.class);
+    private final SatelliteCommandService service =
+            new SatelliteCommandService(repository, scenarioEngine, orbit, eventPublisher);
 
     @Test
     void commandsPersistRequestedValuesAndPreserveIdentity() {
         Satellite satellite = new Satellite();
         satellite.setId(7L);
         satellite.setName("ASTRA");
+        satellite.setSimulationSession(session);
+        when(session.getId()).thenReturn(sessionId);
         when(repository.findById(7L)).thenReturn(Optional.of(satellite));
         when(repository.save(satellite)).thenReturn(satellite);
-        assertSame(satellite, service.changeAltitude(7L, 400_000.0).orElseThrow());
-        service.changeSpeed(7L, 7700.0);
-        service.changePosition(7L, -30.0, 120.0);
-        service.changeBatteryLevel(7L, 75.0);
-        service.changeTemperature(7L, -20.0);
-        service.deployPayload(7L);
+        assertSame(satellite, service.changeAltitude(sessionId, 7L, 400_000.0).orElseThrow());
+        service.changeSpeed(sessionId, 7L, 7700.0);
+        service.changePosition(sessionId, 7L, -30.0, 120.0);
+        service.changeBatteryLevel(sessionId, 7L, 75.0);
+        service.changeTemperature(sessionId, 7L, -20.0);
+        service.deployPayload(sessionId, 7L);
         assertAll(
                 () -> assertEquals(400_000.0, satellite.getAltitude()),
                 () -> assertEquals(7700.0, satellite.getVelocity()),
@@ -42,11 +52,13 @@ class SatelliteCommandServiceTest {
     @Test
     void panelsCanBeDeployedAndRetracted() {
         Satellite satellite = new Satellite();
+        satellite.setSimulationSession(session);
         when(repository.findById(7L)).thenReturn(Optional.of(satellite));
         when(repository.save(satellite)).thenReturn(satellite);
-        service.toggleSolarPanels(7L);
+        when(session.getId()).thenReturn(sessionId);
+        service.toggleSolarPanels(sessionId, 7L);
         assertTrue(satellite.getSolarPanelsDeployed());
-        service.toggleSolarPanels(7L);
+        service.toggleSolarPanels(sessionId, 7L);
         assertFalse(satellite.getSolarPanelsDeployed());
         verify(repository, times(2)).save(satellite);
     }
@@ -54,13 +66,14 @@ class SatelliteCommandServiceTest {
     @Test
     void missingSatelliteDoesNotWriteAnything() {
         when(repository.findById(99L)).thenReturn(Optional.empty());
-        assertTrue(service.changeAltitude(99L, 1.0).isEmpty());
-        assertTrue(service.changeSpeed(99L, 1.0).isEmpty());
-        assertTrue(service.changePosition(99L, 1.0, 2.0).isEmpty());
-        assertTrue(service.changeBatteryLevel(99L, 1.0).isEmpty());
-        assertTrue(service.changeTemperature(99L, 1.0).isEmpty());
-        assertTrue(service.deployPayload(99L).isEmpty());
-        assertTrue(service.toggleSolarPanels(99L).isEmpty());
+        assertTrue(service.changeAltitude(sessionId, 99L, 1.0).isEmpty());
+        assertTrue(service.changeSpeed(sessionId, 99L, 1.0).isEmpty());
+        assertTrue(service.changePosition(sessionId, 99L, 1.0, 2.0).isEmpty());
+        assertTrue(service.changeBatteryLevel(sessionId, 99L, 1.0).isEmpty());
+        assertTrue(service.changeTemperature(sessionId, 99L, 1.0).isEmpty());
+        assertTrue(service.deployPayload(sessionId, 99L).isEmpty());
+        assertTrue(service.toggleSolarPanels(sessionId, 99L).isEmpty());
         verify(repository, never()).save(any());
     }
+
 }

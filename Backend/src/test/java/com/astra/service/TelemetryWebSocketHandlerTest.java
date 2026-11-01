@@ -9,7 +9,10 @@ import org.springframework.web.socket.*;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
+import java.net.URI;
+import java.util.HashMap;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -17,17 +20,23 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class TelemetryWebSocketHandlerTest {
+    private static final UUID SIMULATION_SESSION_ID =
+            UUID.fromString("123e4567-e89b-12d3-a456-426614174000");
+
     private WebSocketSession session(String id) {
         var session = mock(WebSocketSession.class);
         when(session.getId()).thenReturn(id);
         when(session.isOpen()).thenReturn(true);
+        when(session.getUri()).thenReturn(URI.create(
+                "ws://localhost/ws/telemetry?sessionId=" + SIMULATION_SESSION_ID));
+        when(session.getAttributes()).thenReturn(new HashMap<>());
         return session;
     }
 
     @Test
     void broadcastsImmutableFullSatelliteStateToAllClients() throws Exception {
         var mapper = JsonMapper.builder().build();
-        var handler = new TelemetryWebSocketHandler(mapper);
+        var handler = new TelemetryWebSocketHandler(mapper, mock(SimulationScheduler.class));
         try {
             var first = session("first");
             var second = session("second");
@@ -42,7 +51,7 @@ class TelemetryWebSocketHandlerTest {
             satellite.setTemperature(18.5);
             var snapshot = OrbitalTelemetry.from(satellite, List.of(new OrbitPathPoint(1.0, 2.0, 3.0)));
             satellite.setLatitude(0.0);
-            handler.publish(List.of(snapshot), 10);
+            handler.publishToSession(SIMULATION_SESSION_ID, List.of(snapshot), 10);
             var message = ArgumentCaptor.forClass(TextMessage.class);
             
             verify(first, timeout(2000)).sendMessage(message.capture());
@@ -75,7 +84,7 @@ class TelemetryWebSocketHandlerTest {
 
     @Test
     void failedAndClosedClientsDoNotReceiveSubsequentFrames() throws Exception {
-        var handler = new TelemetryWebSocketHandler(JsonMapper.builder().build());
+        var handler = new TelemetryWebSocketHandler(JsonMapper.builder().build(), mock(SimulationScheduler.class));
         try {
             var failed = session("failed");
             var closed = session("closed");
@@ -88,11 +97,11 @@ class TelemetryWebSocketHandlerTest {
             handler.afterConnectionEstablished(closed);
             handler.afterConnectionEstablished(healthy);
             handler.afterConnectionClosed(closed, CloseStatus.NORMAL);
-            handler.publish(List.of());
+            handler.publishToSession(SIMULATION_SESSION_ID, List.of(), 1);
             
             assertTrue(failedClosed.await(2, TimeUnit.SECONDS));
             verify(healthy, timeout(2000)).sendMessage(any());
-            handler.publish(List.of());
+            handler.publishToSession(SIMULATION_SESSION_ID, List.of(), 1);
             
             verify(healthy, timeout(2000).times(2)).sendMessage(any());
             verify(failed, times(1)).sendMessage(any());
