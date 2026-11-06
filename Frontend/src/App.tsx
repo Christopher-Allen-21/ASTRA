@@ -1,6 +1,6 @@
 export default function App() {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-950 px-5 py-12 text-slate-100 sm:px-8">
+    <main className="flex min-h-screen items-start justify-center bg-slate-950 px-5 pb-12 pt-16 text-slate-100 sm:pt-24 md:pt-32 sm:px-8">
       <div className="w-full max-w-4xl text-center">
         <h1 className="m-0 text-4xl font-extrabold tracking-[0.12em] text-blue-300 drop-shadow-[0_0_24px_rgba(96,165,250,0.2)] sm:text-5xl md:text-6xl">ASTRA MISSION CONTROL</h1>
         <div className="mx-auto mt-12 grid w-full max-w-2xl grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-6">
