@@ -255,7 +255,7 @@ describe("App Component - Astra Mission Control", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "END SESSION" }));
 
-    await waitFor(() => expect(window.location.pathname).toBe("/"));
+    await waitFor(() => expect(window.location.pathname).toBe("/mode-selection"));
     expect(global.fetch).toHaveBeenCalledWith(
       expect.stringContaining("/api/simulation/sessions/end"),
       expect.objectContaining({ method: "POST" })
@@ -284,7 +284,7 @@ describe("App Component - Astra Mission Control", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "END SESSION" }));
 
-    await waitFor(() => expect(window.location.pathname).toBe("/"));
+    await waitFor(() => expect(window.location.pathname).toBe("/mode-selection"));
     expect(global.fetch).toHaveBeenCalledWith(
       expect.stringContaining("/api/simulation/sessions/end"),
       expect.objectContaining({ method: "POST" })
