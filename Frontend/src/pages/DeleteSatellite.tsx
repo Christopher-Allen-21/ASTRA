@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { API_URL, authFetch } from "../config/api";
-import { getSimulationReturnPath } from "../utils/navigation";
+import { getSimulationSettingsPath } from "../utils/navigation";
+import ResumeSimulationButton from "../components/ResumeSimulationButton";
 
 type Satellite = {
   id: number;
@@ -89,7 +90,7 @@ export default function DeleteSatellite() {
         </div>
 
         <div className="flex items-center gap-4">
-          <a href={getSimulationReturnPath()} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">BACK</a>
+          <a href={getSimulationSettingsPath()} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">BACK</a>
         </div>
       </div>
 
@@ -121,9 +122,12 @@ export default function DeleteSatellite() {
                   {feedback.message}
                 </p>
               )}
-              <button type="submit" disabled={isSubmitting || isLoading || satellites.length === 0} className="mt-4 px-4 py-2 bg-blue-500 hover:bg-blue-600 disabled:opacity-50 rounded text-sm font-bold tracking-wider transition-colors">
-                {isSubmitting ? "Deleting..." : "Delete"}
-              </button>
+              <div className="mt-4 flex flex-wrap justify-center gap-3">
+                <button type="submit" disabled={isSubmitting || isLoading || satellites.length === 0} className="px-4 py-2 bg-blue-500 hover:bg-blue-600 disabled:opacity-50 rounded text-sm font-bold tracking-wider transition-colors">
+                  {isSubmitting ? "Deleting..." : "Delete"}
+                </button>
+                {feedback?.type === "success" && <ResumeSimulationButton />}
+              </div>
             </form>
           </li>
         </ul>

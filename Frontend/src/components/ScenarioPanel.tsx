@@ -32,7 +32,7 @@ export type MissionRun = {
 
 const EARTH_MEAN_RADIUS_KM = 6371;
 
-// Great-circle distance between two points, matching the backend's haversine check
+// Circle distance between two points, matching the backend's haversine check
 function groundDistanceKm(latitude1: number, longitude1: number, latitude2: number, longitude2: number): number {
   const toRadians = (degrees: number) => degrees * Math.PI / 180;
   const deltaLatitude = toRadians(latitude2 - latitude1);

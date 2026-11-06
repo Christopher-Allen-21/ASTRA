@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect } from "react";
+import { useRef, useState, useEffect, useMemo } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createPortal } from "react-dom";
 import { MdLocationPin } from "react-icons/md";
@@ -17,7 +17,7 @@ import { useAuth } from "../context/AuthContext";
 
 import { Viewer, Entity, BillboardGraphics, EllipseGraphics, ModelGraphics } from "resium";
 import Graticule from "cesium-graticule";
-import { Cartesian3, Color, Ellipsoid, EasingFunction, HeadingPitchRange, Material, Matrix4, PolylineCollection, SceneTransforms, ScreenSpaceEventType, Transforms, Math as CesiumMath } from "cesium";
+import { buildModuleUrl, Cartesian3, Color, Ellipsoid, EasingFunction, HeadingPitchRange, ImageryLayer, Material, Matrix4, PolylineCollection, SceneTransforms, ScreenSpaceEventType, TileMapServiceImageryProvider, Transforms, Math as CesiumMath } from "cesium";
 import "cesium/Build/Cesium/Widgets/widgets.css";
 
 
@@ -82,6 +82,8 @@ function Main() {
   const [pauseLoading, setPauseLoading] = useState(false);
   const [isChangingMode, setIsChangingMode] = useState(false);
   const [sessionActionError, setSessionActionError] = useState("");
+  const [menuOpen, setMenuOpen] = useState(() => new URLSearchParams(window.location.search).get("settings") === "open");
+  const [endSessionAction, setEndSessionAction] = useState<"Going back" | "Changing mode" | null>(null);
   const [showLatLongLines, setShowLatLongLines] = useState(true);
   const [showOrbitLines, setShowOrbitLines] = useState(true);
   const [cesiumViewer, setCesiumViewer] = useState<any>(null);
@@ -128,6 +130,11 @@ function Main() {
 
   const popupRef = useRef<HTMLDivElement | null>(null);
 
+  // Bundled map, as the default Cesium Ion imagery needs a valid token and the globe won't draw without it
+  const baseLayer = useMemo(() => ImageryLayer.fromProviderAsync(
+    TileMapServiceImageryProvider.fromUrl(buildModuleUrl("Assets/Textures/NaturalEarthII"))
+  ), []);
+
   const JSCPin = `data:image/svg+xml,${encodeURIComponent(renderToStaticMarkup(<MdLocationPin color="#00c950" />))}`;
 
   const changeMode = async () => {
@@ -154,6 +161,14 @@ function Main() {
     logout();
     window.history.replaceState(null, "", "/login");
   };
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("settings")) {
+      url.searchParams.delete("settings");
+      window.history.replaceState(null, "", url);
+    }
+  }, []);
 
   useEffect(() => {
     if (!cesiumViewer) return;
@@ -832,6 +847,7 @@ function Main() {
               setCesiumViewer(e.cesiumElement);
             }
           }}
+          baseLayer={baseLayer}
           timeline={false}
           animation={false}
           baseLayerPicker={false}
@@ -915,9 +931,25 @@ function Main() {
         <div className="absolute top-20 right-4 w-90 z-10 bg-slate-900/80 backdrop-blur-md border border-red-500 rounded-lg p-4 text-xs text-red-400" role="alert">{scenarioError}</div>
       )}
 
+      {/* END SESSION CONFIRMATION */}
+      {endSessionAction && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-10000 grid place-items-center bg-black/80 backdrop-blur-sm p-4">
+          <div role="alertdialog" aria-modal="true" aria-labelledby="end-session-title" aria-describedby="end-session-message" className="flex flex-col gap-4 w-[90vw] max-w-sm border border-slate-700 bg-slate-900/80 backdrop-blur-md p-5 text-slate-200 shadow-lg rounded-lg">
+            <span id="end-session-title" className="border-b border-slate-700 pb-2 text-xs font-bold tracking-widest text-slate-400">END SESSION?</span>
+            <span id="end-session-message" className="text-sm">{endSessionAction} will end this session and clear all data. Are you sure you wish to continue?</span>
+            <div className="flex justify-end gap-3">
+              <button type="button" autoFocus onClick={() => setEndSessionAction(null)} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 transition-colors rounded text-xs font-bold tracking-wider">CANCEL</button>
+              <button type="button" onClick={() => { setEndSessionAction(null); changeMode(); }} className="px-4 py-2 border bg-red-600 border-red-500 hover:bg-red-700 transition-colors rounded text-xs font-bold tracking-wider">END SESSION</button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
       {/* HEADER */}
       <div className="absolute top-0 inset-x-0 h-14 z-10 bg-slate-900/80 backdrop-blur-md border-b border-slate-700 flex justify-between items-center px-6 shadow-lg">
         <div className="flex items-center gap-4 text-sm font-bold tracking-widest">
+          <button type="button" onClick={() => setEndSessionAction("Going back")} disabled={isChangingMode} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 disabled:opacity-50 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">← BACK</button>
           <span className="text-blue-400">ASTRA MISSION CONTROL</span>
         </div>
 
@@ -928,18 +960,24 @@ function Main() {
           <button className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">IMPLEMENT BURN</button>
           <button className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">DIVERT POWER</button>
           
-          {/* PAUSE MENU */}
+          {/* SETTINGS MENU (opening it also pauses the simulation) */}
           <>
-            <div className="relative">
-              <PauseButton 
-                isPaused={isPaused} 
-                disabled={pauseLoading}
-                onToggle={(next) => togglePause(next)} 
-                className="px-3 py-1 rounded-full border bg-slate-800 border-slate-600 hover:bg-slate-700"
-              />
-            </div>
+            <button
+              type="button"
+              aria-label="Open settings"
+              title="Settings"
+              aria-expanded={menuOpen}
+              disabled={pauseLoading}
+              onClick={() => { setMenuOpen(true); togglePause(true); }}
+              className="px-3 py-1 rounded-full border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer"
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="size-6">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.325.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 0 1 1.37.49l1.296 2.247a1.125 1.125 0 0 1-.26 1.431l-1.003.827c-.293.241-.438.613-.43.992a7.723 7.723 0 0 1 0 .255c-.008.378.137.75.43.991l1.004.827c.424.35.534.955.26 1.43l-1.298 2.247a1.125 1.125 0 0 1-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.47 6.47 0 0 1-.22.128c-.331.183-.581.495-.644.869l-.213 1.281c-.09.543-.56.94-1.11.94h-2.594c-.55 0-1.019-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 0 1-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 0 1-1.369-.49l-1.297-2.247a1.125 1.125 0 0 1 .26-1.431l1.004-.827c.292-.24.437-.613.43-.991a6.932 6.932 0 0 1 0-.255c.007-.38-.138-.751-.43-.992l-1.004-.827a1.125 1.125 0 0 1-.26-1.43l1.297-2.247a1.125 1.125 0 0 1 1.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.086.22-.128.332-.183.582-.495.644-.869l.214-1.28Z" />
+                <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+              </svg>
+            </button>
 
-            {isPaused && typeof document !== 'undefined' && createPortal(
+            {menuOpen && typeof document !== 'undefined' && createPortal(
               <div className="fixed inset-0 z-9999 grid place-items-center bg-black/80 backdrop-blur-sm p-4">
                 
                 {/* Updated Menu Container with your color, blur, and background styles */}
@@ -970,7 +1008,7 @@ function Main() {
                   </div>
 
                   <div className="flex flex-col shrink-0 gap-3 border-t border-slate-700 pt-4">
-                    <button type="button" onClick={changeMode} disabled={isChangingMode} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 disabled:opacity-50 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">
+                    <button type="button" onClick={() => setEndSessionAction("Changing mode")} disabled={isChangingMode} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 disabled:opacity-50 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">
                       {isChangingMode ? "CHANGING MODE..." : "CHANGE MODE"}
                     </button>
                     <button type="button" onClick={handleLogout} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">
@@ -981,7 +1019,7 @@ function Main() {
                   {/* RESUME BUTTON */}
                   <div className="flex justify-center items-center shrink-0">
                     <button
-                      onClick={() => togglePause(false)}
+                      onClick={() => { setMenuOpen(false); togglePause(false); }}
                       disabled={pauseLoading}
                       className="px-8 py-3 border bg-blue-600 border-blue-500 hover:bg-blue-500 cursor-pointer transition-colors rounded text-sm font-bold tracking-widest shadow-lg"
                       >
@@ -1002,14 +1040,23 @@ function Main() {
 
         <div>
           <h2 className="text-xs font-bold tracking-widest text-slate-400 mb-3">SIMULATION SPEED</h2>
-          <div className="flex gap-2" role="group" aria-label="Simulation speed">
-            {[1, 2, 10].map(multiplier => (
-              <button key={multiplier} aria-pressed={simulationSpeed === multiplier}
-                disabled={speedPending} onClick={() => changeSimulationSpeed(multiplier)}
-                className={`px-4 py-2 border rounded cursor-pointer text-sm disabled:opacity-50 ${simulationSpeed === multiplier ? "bg-blue-900/50 border-blue-400" : "bg-slate-800 border-slate-600"}`}>
-                {multiplier}×
-              </button>
-            ))}
+          <div className="flex items-stretch gap-4">
+            <PauseButton
+              isPaused={isPaused}
+              disabled={pauseLoading}
+              onToggle={(next) => togglePause(next)}
+              className={`px-3 py-1 border rounded cursor-pointer disabled:opacity-50 ${isPaused ? "bg-blue-900/50 border-blue-400" : "bg-slate-800 border-slate-600 hover:bg-slate-700"}`}
+            />
+            <div className="w-px bg-slate-700" aria-hidden="true" />
+            <div className="flex gap-2" role="group" aria-label="Simulation speed">
+              {[1, 2, 10].map(multiplier => (
+                <button key={multiplier} aria-pressed={simulationSpeed === multiplier}
+                  disabled={speedPending} onClick={() => changeSimulationSpeed(multiplier)}
+                  className={`px-4 py-2 border rounded cursor-pointer text-sm disabled:opacity-50 ${simulationSpeed === multiplier ? "bg-blue-900/50 border-blue-400" : "bg-slate-800 border-slate-600"}`}>
+                  {multiplier}×
+                </button>
+              ))}
+            </div>
           </div>
           {speedPending && <p className="text-xs mt-2" role="status">Updating speed…</p>}
           {speedError && <p className="text-xs text-red-400 mt-2" role="alert">{speedError}</p>}

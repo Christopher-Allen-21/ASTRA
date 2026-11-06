@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { API_URL, authFetch } from "../config/api";
-import { getSimulationReturnPath } from "../utils/navigation";
+import { getSimulationSettingsPath } from "../utils/navigation";
+import ResumeSimulationButton from "../components/ResumeSimulationButton";
 
 export default function CreateGroundStation() {
   const apiUrl = API_URL;
@@ -57,7 +58,7 @@ export default function CreateGroundStation() {
         </div>
 
         <div className="flex items-center gap-4">
-          <a href={getSimulationReturnPath()} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">BACK</a>
+          <a href={getSimulationSettingsPath()} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">BACK</a>
         </div>
       </div>
 
@@ -76,9 +77,12 @@ export default function CreateGroundStation() {
                   {feedback.message}
                 </p>
               )}
-              <button type="submit" disabled={isSubmitting} className="mt-4 px-4 py-2 bg-blue-500 hover:bg-blue-600 disabled:opacity-50 rounded text-sm font-bold tracking-wider transition-colors">
-                {isSubmitting ? "Creating..." : "Create"}
-              </button>
+              <div className="mt-4 flex flex-wrap justify-center gap-3">
+                <button type="submit" disabled={isSubmitting} className="px-4 py-2 bg-blue-500 hover:bg-blue-600 disabled:opacity-50 rounded text-sm font-bold tracking-wider transition-colors">
+                  {isSubmitting ? "Creating..." : "Create"}
+                </button>
+                {feedback?.type === "success" && <ResumeSimulationButton />}
+              </div>
             </form>
           </li>
         </ul>

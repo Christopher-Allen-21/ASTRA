@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState } from "react";
+import React, { createContext, useContext, useEffect, useState } from "react";
+import { API_URL } from "../config/api";
 
 export type SimulationMode = "FREE_PLAY" | "SCENARIO";
 
@@ -51,6 +52,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.removeItem("astra_mode");
     setAuth({ token: null, activeSessionId: null, mode: null });
   };
+
+  useEffect(() => {
+    const validateSavedToken = async () => {
+      const token = localStorage.getItem("astra_token");
+      if (!token) return;
+
+      try {
+        const response = await fetch(`${API_URL}/api/auth/me`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (response.status === 401) logout();
+      } 
+      catch {
+        // Stay logged in if the server can't be reached; the token may still be valid
+        // Backend still checks validity of token each API request (if token no longer valid user will still see screen but no data)
+      }
+    };
+
+    validateSavedToken();
+  }, []);
 
   const authFetch = async (url: string, options: RequestInit = {}) => {
     const headers = new Headers(options.headers);

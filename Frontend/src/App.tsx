@@ -23,7 +23,7 @@ const AppContent: React.FC = () => {
   if (activeSessionId && mode) {
     return <MissionControl />;
   }
-
+  
   if (path == "/signup") {
     return <Authenticate />
   }
@@ -35,7 +35,7 @@ const AppContent: React.FC = () => {
   if (path === "/mode-selection") {
     return <ModeSelection />;
   }
-
+  
   return <ModeSelection />;
 };
 

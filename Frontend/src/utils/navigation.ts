@@ -17,3 +17,9 @@ export function getSimulationReturnPath(): string {
   const scenario = localStorage.getItem("astra_mode") === "SCENARIO" ? "1" : "freeplay";
   return `/mission-control?scenario=${scenario}`;
 }
+
+export function getSimulationSettingsPath(): string {
+  const url = new URL(getSimulationReturnPath(), window.location.origin);
+  url.searchParams.set("settings", "open");
+  return `${url.pathname}${url.search}${url.hash}`;
+}

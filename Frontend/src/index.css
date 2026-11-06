@@ -69,6 +69,10 @@ body {
   margin: 0;
 }
 
+button:not(:disabled) {
+  cursor: pointer;
+}
+
 h1,
 h2 {
   font-family: var(--heading);
