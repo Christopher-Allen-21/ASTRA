@@ -29,6 +29,7 @@ vi.mock("resium", () => ({
 }));
 
 vi.mock("cesium", () => ({
+  buildModuleUrl: vi.fn(),
   Cartesian3: { fromDegrees: vi.fn() },
   Color: {
     CYAN: { withAlpha: vi.fn(alpha => ({ alpha })) },
@@ -39,6 +40,8 @@ vi.mock("cesium", () => ({
   },
   EasingFunction: { QUADRATIC_IN: "QUADRATIC_IN" },
   HeadingPitchRange: vi.fn(),
+  ImageryLayer: { fromProviderAsync: vi.fn() },
+  TileMapServiceImageryProvider: { fromUrl: vi.fn() },
   SceneTransforms: { worldToWindowCoordinates: vi.fn() },
   Math: { toRadians: vi.fn() },
 }));
@@ -222,11 +225,13 @@ describe("App Component - Astra Mission Control", () => {
     renderMissionControl();
     expect(screen.getByText("ASTRA MISSION CONTROL")).toBeInTheDocument();
     expect(screen.getByTestId("mock-viewer")).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Open settings" }));
     expect(await screen.findByRole("button", { name: "CHANGE MODE" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "LOG OUT" })).toBeInTheDocument();
   });
 
   test("Change Mode ends the session and opens mode selection", async () => {
+    window.history.replaceState(null, "", "/mission-control");
     localStorage.setItem("astra_token", "test-token");
     localStorage.setItem("astra_session_id", "test-session");
     localStorage.setItem("astra_mode", "FREE_PLAY");
@@ -240,16 +245,99 @@ describe("App Component - Astra Mission Control", () => {
       return Promise.reject(new Error("Unknown API Endpoint: " + url));
     });
     renderMissionControl();
+    fireEvent.click(await screen.findByRole("button", { name: "Open settings" }));
     const changeModeButtons = await screen.findAllByRole("button", { name: "CHANGE MODE" });
     fireEvent.click(changeModeButtons[changeModeButtons.length - 1]);
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("Changing mode will end this session and clear all data");
+    expect(global.fetch).not.toHaveBeenCalledWith(
+      expect.stringContaining("/api/simulation/sessions/end"),
+      expect.anything()
+    );
+    fireEvent.click(screen.getByRole("button", { name: "END SESSION" }));
 
-    await waitFor(() => expect(window.location.pathname).toBe("/mode-selection"));
+    await waitFor(() => expect(window.location.pathname).toBe("/"));
     expect(global.fetch).toHaveBeenCalledWith(
       expect.stringContaining("/api/simulation/sessions/end"),
       expect.objectContaining({ method: "POST" })
     );
     expect(localStorage.getItem("astra_session_id")).toBeNull();
     expect(localStorage.getItem("astra_mode")).toBeNull();
+  });
+
+  test("Back ends the session and opens mode selection", async () => {
+    window.history.replaceState(null, "", "/mission-control");
+    localStorage.setItem("astra_token", "test-token");
+    localStorage.setItem("astra_session_id", "test-session");
+    localStorage.setItem("astra_mode", "FREE_PLAY");
+    const fetchApi = global.fetch.getMockImplementation();
+    global.fetch.mockImplementation((url, options) => {
+      if (url.endsWith("/api/simulation/sessions/end")) {
+        return Promise.resolve({ ok: true, status: 204, text: () => Promise.resolve("") });
+      }
+      return fetchApi(url, options);
+    });
+    renderMissionControl();
+    fireEvent.click(await screen.findByRole("button", { name: "← BACK" }));
+    expect(global.fetch).not.toHaveBeenCalledWith(
+      expect.stringContaining("/api/simulation/sessions/end"),
+      expect.anything()
+    );
+    fireEvent.click(screen.getByRole("button", { name: "END SESSION" }));
+
+    await waitFor(() => expect(window.location.pathname).toBe("/"));
+    expect(global.fetch).toHaveBeenCalledWith(
+      expect.stringContaining("/api/simulation/sessions/end"),
+      expect.objectContaining({ method: "POST" })
+    );
+    expect(localStorage.getItem("astra_session_id")).toBeNull();
+    expect(localStorage.getItem("astra_mode")).toBeNull();
+  });
+
+  test("Cancelling Change Mode keeps the session and the pause menu open", async () => {
+    localStorage.setItem("astra_token", "test-token");
+    localStorage.setItem("astra_session_id", "test-session");
+    localStorage.setItem("astra_mode", "FREE_PLAY");
+    window.history.replaceState(null, "", "/mission-control");
+    renderMissionControl();
+    fireEvent.click(await screen.findByRole("button", { name: "Open settings" }));
+    fireEvent.click(await screen.findByRole("button", { name: "CHANGE MODE" }));
+    fireEvent.click(screen.getByRole("button", { name: "CANCEL" }));
+
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Pause menu" })).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/mission-control");
+    expect(global.fetch).not.toHaveBeenCalledWith(
+      expect.stringContaining("/api/simulation/sessions/end"),
+      expect.anything()
+    );
+  });
+
+  test("Returning from an asset screen opens the settings menu", async () => {
+    window.history.replaceState(null, "", "/mission-control?scenario=freeplay&settings=open");
+    renderMissionControl();
+
+    expect(await screen.findByRole("dialog", { name: "Pause menu" })).toBeInTheDocument();
+    expect(window.location.search).toBe("?scenario=freeplay");
+  });
+
+  test("Cancelling Back keeps the session running", async () => {
+    window.history.replaceState(null, "", "/mission-control");
+    localStorage.setItem("astra_token", "test-token");
+    localStorage.setItem("astra_session_id", "test-session");
+    localStorage.setItem("astra_mode", "FREE_PLAY");
+    renderMissionControl();
+
+    fireEvent.click(await screen.findByRole("button", { name: "← BACK" }));
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("end this session and clear all data");
+    fireEvent.click(screen.getByRole("button", { name: "CANCEL" }));
+
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(window.location.pathname).toBe("/mission-control");
+    expect(global.fetch).not.toHaveBeenCalledWith(
+      expect.stringContaining("/api/simulation/sessions/end"),
+      expect.anything()
+    );
+    expect(localStorage.getItem("astra_session_id")).toBe("test-session");
   });
 
   test("Log Out clears the session and opens the login page", async () => {
@@ -265,6 +353,7 @@ describe("App Component - Astra Mission Control", () => {
     });
 
     renderMissionControl();
+    fireEvent.click(await screen.findByRole("button", { name: "Open settings" }));
     const logoutButtons = await screen.findAllByRole("button", { name: "LOG OUT" });
     fireEvent.click(logoutButtons[logoutButtons.length - 1]);
 

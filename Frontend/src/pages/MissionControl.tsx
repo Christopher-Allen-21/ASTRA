@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect } from "react";
+import { useRef, useState, useEffect, useMemo } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createPortal } from "react-dom";
 import { MdLocationPin } from "react-icons/md";
@@ -17,7 +17,7 @@ import { useAuth } from "../context/AuthContext";
 
 import { Viewer, Entity, BillboardGraphics, EllipseGraphics, ModelGraphics } from "resium";
 import Graticule from "cesium-graticule";
-import { Cartesian3, Color, Ellipsoid, EasingFunction, HeadingPitchRange, Material, Matrix4, PolylineCollection, SceneTransforms, ScreenSpaceEventType, Transforms, Math as CesiumMath } from "cesium";
+import { buildModuleUrl, Cartesian3, Color, Ellipsoid, EasingFunction, HeadingPitchRange, ImageryLayer, Material, Matrix4, PolylineCollection, SceneTransforms, ScreenSpaceEventType, TileMapServiceImageryProvider, Transforms, Math as CesiumMath } from "cesium";
 import "cesium/Build/Cesium/Widgets/widgets.css";
 
 
@@ -82,7 +82,8 @@ function Main() {
   const [pauseLoading, setPauseLoading] = useState(false);
   const [isChangingMode, setIsChangingMode] = useState(false);
   const [sessionActionError, setSessionActionError] = useState("");
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(() => new URLSearchParams(window.location.search).get("settings") === "open");
+  const [endSessionAction, setEndSessionAction] = useState<"Going back" | "Changing mode" | null>(null);
   const [showLatLongLines, setShowLatLongLines] = useState(true);
   const [showOrbitLines, setShowOrbitLines] = useState(true);
   const [cesiumViewer, setCesiumViewer] = useState<any>(null);
@@ -129,6 +130,11 @@ function Main() {
 
   const popupRef = useRef<HTMLDivElement | null>(null);
 
+  // Bundled map, as the default Cesium Ion imagery needs a valid token and the globe won't draw without it
+  const baseLayer = useMemo(() => ImageryLayer.fromProviderAsync(
+    TileMapServiceImageryProvider.fromUrl(buildModuleUrl("Assets/Textures/NaturalEarthII"))
+  ), []);
+
   const JSCPin = `data:image/svg+xml,${encodeURIComponent(renderToStaticMarkup(<MdLocationPin color="#00c950" />))}`;
 
   const changeMode = async () => {
@@ -155,6 +161,14 @@ function Main() {
     logout();
     window.history.replaceState(null, "", "/login");
   };
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("settings")) {
+      url.searchParams.delete("settings");
+      window.history.replaceState(null, "", url);
+    }
+  }, []);
 
   useEffect(() => {
     if (!cesiumViewer) return;
@@ -833,6 +847,7 @@ function Main() {
               setCesiumViewer(e.cesiumElement);
             }
           }}
+          baseLayer={baseLayer}
           timeline={false}
           animation={false}
           baseLayerPicker={false}
@@ -916,10 +931,25 @@ function Main() {
         <div className="absolute top-20 right-4 w-90 z-10 bg-slate-900/80 backdrop-blur-md border border-red-500 rounded-lg p-4 text-xs text-red-400" role="alert">{scenarioError}</div>
       )}
 
+      {/* END SESSION CONFIRMATION */}
+      {endSessionAction && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-10000 grid place-items-center bg-black/80 backdrop-blur-sm p-4">
+          <div role="alertdialog" aria-modal="true" aria-labelledby="end-session-title" aria-describedby="end-session-message" className="flex flex-col gap-4 w-[90vw] max-w-sm border border-slate-700 bg-slate-900/80 backdrop-blur-md p-5 text-slate-200 shadow-lg rounded-lg">
+            <span id="end-session-title" className="border-b border-slate-700 pb-2 text-xs font-bold tracking-widest text-slate-400">END SESSION?</span>
+            <span id="end-session-message" className="text-sm">{endSessionAction} will end this session and clear all data. Are you sure you wish to continue?</span>
+            <div className="flex justify-end gap-3">
+              <button type="button" autoFocus onClick={() => setEndSessionAction(null)} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 transition-colors rounded text-xs font-bold tracking-wider">CANCEL</button>
+              <button type="button" onClick={() => { setEndSessionAction(null); changeMode(); }} className="px-4 py-2 border bg-red-600 border-red-500 hover:bg-red-700 transition-colors rounded text-xs font-bold tracking-wider">END SESSION</button>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+
       {/* HEADER */}
       <div className="absolute top-0 inset-x-0 h-14 z-10 bg-slate-900/80 backdrop-blur-md border-b border-slate-700 flex justify-between items-center px-6 shadow-lg">
         <div className="flex items-center gap-4 text-sm font-bold tracking-widest">
-          <a href="/" className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">← BACK</a>
+          <button type="button" onClick={() => setEndSessionAction("Going back")} disabled={isChangingMode} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 disabled:opacity-50 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">← BACK</button>
           <span className="text-blue-400">ASTRA MISSION CONTROL</span>
         </div>
 
@@ -978,7 +1008,7 @@ function Main() {
                   </div>
 
                   <div className="flex flex-col shrink-0 gap-3 border-t border-slate-700 pt-4">
-                    <button type="button" onClick={changeMode} disabled={isChangingMode} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 disabled:opacity-50 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">
+                    <button type="button" onClick={() => setEndSessionAction("Changing mode")} disabled={isChangingMode} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 disabled:opacity-50 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">
                       {isChangingMode ? "CHANGING MODE..." : "CHANGE MODE"}
                     </button>
                     <button type="button" onClick={handleLogout} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">
