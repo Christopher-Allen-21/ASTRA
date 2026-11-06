@@ -11,6 +11,8 @@ import com.astra.repository.GroundStationRepository;
 import com.astra.repository.SatelliteRepository;
 import com.astra.repository.ScenarioRepository;
 import com.astra.service.scenario.ScenarioEngine;
+import com.astra.model.SimulationSession;
+
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -20,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 public class SatelliteService {
@@ -46,8 +49,18 @@ public class SatelliteService {
         this.scenarioEngine = scenarioEngine;
     }
 
-    public List<Satellite> getAllSatellites() {
-        return satelliteRepository.findAll();
+    public List<Satellite> getAllSatellites(UUID userId, UUID simulationSessionId) {
+        if (userId == null && simulationSessionId == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "userId or simulationSessionId is required");
+        }
+        return satelliteRepository.findByUserIdOrSimulationSessionId(userId, simulationSessionId);
+    }
+
+    public List<Satellite> getSatellitesForSimulationSession(SimulationSession simulationSession) {
+        if (simulationSession == null) {
+            throw new IllegalArgumentException("simulationSession is required");
+        }
+        return satelliteRepository.findBySimulationSession_Id(simulationSession.getId());
     }
 
     public Optional<Satellite> getSatelliteById(Long id) {
@@ -56,7 +69,13 @@ public class SatelliteService {
 
     @Transactional
     public Satellite createSatellite(CreateSatelliteRequest request) {
+        return createSatellite(request, null);
+    }
+
+    @Transactional
+    public Satellite createSatellite(CreateSatelliteRequest request, SimulationSession simulationSession) {
         Satellite satellite = toSatellite(request);
+        satellite.setSimulationSession(simulationSession);
         Scenario scenario = findScenario(request, satellite.getLaunchSite());
 
         try {
@@ -74,7 +93,10 @@ public class SatelliteService {
         if (scenario != null) {
             scenarioEngine.startMission(initializedSatellite, scenario);
         }
-        eventPublisher.publishEvent(new PassPredictionRefreshRequested());
+        UUID sessionId = initializedSatellite.getSimulationSession() == null
+                ? null
+                : initializedSatellite.getSimulationSession().getId();
+        eventPublisher.publishEvent(new PassPredictionRefreshRequested(sessionId));
         return initializedSatellite;
     }
 
@@ -305,11 +327,15 @@ public class SatelliteService {
             return false;
         }
 
+        UUID sessionId = satelliteRepository.findById(id)
+                .map(Satellite::getSimulationSession)
+                .map(SimulationSession::getId)
+                .orElse(null);
         contactWindowRepository.deleteBySatelliteId(id);
         scenarioEngine.removeMission(id);
         satelliteRepository.deleteById(id);
         orbitalSimulationService.removeSatellite(id);
-        eventPublisher.publishEvent(new PassPredictionRefreshRequested());
+        eventPublisher.publishEvent(new PassPredictionRefreshRequested(sessionId));
 
         return true;
     }

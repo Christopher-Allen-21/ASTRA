@@ -3,7 +3,11 @@ package com.astra.service;
 import com.astra.controller.SatelliteCommandController;
 import com.astra.model.ContactWindow;
 import com.astra.model.Satellite;
+import com.astra.model.SimulationSession;
 import com.astra.repository.ContactWindowRepository;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import java.util.UUID;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import java.time.Instant;
 import java.util.Optional;
@@ -22,17 +26,25 @@ class SimulationContactTimeTest {
                 .losTime(simulatedTime.plusSeconds(60)).build();
         when(repository.findCurrentContactWindow(7L, 2L, simulatedTime)).thenReturn(Optional.of(window));
         
-        var predictions = new PassPredictionService(repository, orbit);
+        var predictions = spy(new PassPredictionService(repository, orbit));
         var status = predictions.getContactStatus(7L, 2L);
         assertTrue(status.isCurrentlyVisible());
         assertEquals(simulatedTime, status.getSimulationTime());
         
+        var sessionId = UUID.randomUUID();
+        var session = mock(SimulationSession.class);
+        when(session.getId()).thenReturn(sessionId);
+        var authService = mock(AuthService.class);
+        when(authService.getActiveSimulationSessionForUser("test-user")).thenReturn(session);
+        var authentication = new UsernamePasswordAuthenticationToken("test-user", "password", List.of());
         var commands = mock(SatelliteCommandService.class);
-        when(commands.deployPayload(7L)).thenReturn(Optional.of(new Satellite()));
-        
-        var controller = new SatelliteCommandController(commands, predictions, orbit);
-        assertEquals(200, controller.deployPayload(7L, 2L).getStatusCode().value());
-        verify(commands).deployPayload(7L);
-        verify(repository, times(2)).findCurrentContactWindow(7L, 2L, simulatedTime);
+        when(commands.deployPayload(sessionId, 7L)).thenReturn(Optional.of(new Satellite()));
+        doReturn(true).when(predictions).isSatelliteVisible(7L, 2L, simulatedTime);
+
+        var controller = new SatelliteCommandController(commands, predictions, orbit, authService);
+        assertEquals(200, controller.deployPayload(authentication, 7L, 2L).getStatusCode().value());
+        verify(commands).deployPayload(sessionId, 7L);
+        verify(predictions).isSatelliteVisible(7L, 2L, simulatedTime);
+        verify(repository).findCurrentContactWindow(7L, 2L, simulatedTime);
     }
 }

@@ -36,6 +36,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -46,6 +47,11 @@ public class PassPredictionService {
     
     // Ground stations can command a satellite whenever it is above their horizon
     private static final double MIN_ELEVATION_DEGREES = 0.0;
+
+    @Transactional
+    public void deleteWindowsForSession(UUID sessionId) {
+        contactWindowRepository.deleteBySimulationSessionId(sessionId);
+    }
 
     /**
      * Calculates and saves future contact windows.

@@ -19,6 +19,10 @@ public class Satellite {
     private String name;
     private Double mass;
 
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "simulation_session_id")
+    private SimulationSession simulationSession;
+
     @Enumerated(EnumType.STRING)
     private OrbitAltitudeType orbitAltitudeType;
 
@@ -29,6 +33,17 @@ public class Satellite {
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "launch_site_id")
     private GroundStation launchSite;
+
+    @Column(name = "last_simulation_date_utc")
+    private String lastSimulationDateUtc;
+
+    public String getLastSimulationDateUtc() {
+        return lastSimulationDateUtc;
+    }
+
+    public void setLastSimulationDateUtc(String lastSimulationDateUtc) {
+        this.lastSimulationDateUtc = lastSimulationDateUtc;
+    }
 
     /* 
     

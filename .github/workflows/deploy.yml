@@ -69,9 +69,14 @@ jobs:
       - name: Deploy with Docker Compose
         env:
           DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
           VITE_API_URL: https://astra-backend.brandonpyle.com
           VITE_WS_URL: wss://astra-backend.brandonpyle.com/ws/telemetry
         run: |
+          if [ -z "$JWT_SECRET" ]; then
+            echo "::error::Repository secret JWT_SECRET is required for deployment."
+            exit 1
+          fi
           cd /home/brandon/containers/ASTRA
           git pull --ff-only
           docker compose up --build -d

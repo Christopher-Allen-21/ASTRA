@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { API_URL } from "../config/api";
+import { API_URL, authFetch } from "../config/api";
+import { getSimulationReturnPath } from "../utils/navigation";
 
 export default function CreateGroundStation() {
   const apiUrl = API_URL;
@@ -14,30 +15,16 @@ export default function CreateGroundStation() {
     setFeedback(null);
 
     try {
-      const response = await fetch(`${apiUrl}/api/ground-stations`, {
+      const response = await authFetch(`${apiUrl}/api/ground-stations`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json"
         },
         body: JSON.stringify({
           altitude: numberField("altitude"),
-          argumentOfPerigee: numberField("argumentOfPerigee"),
-          batteryLevel: numberField("batteryLevel"),
-          eccentricity: numberField("eccentricity"),
-          inclination: numberField("inclination"),
           latitude: numberField("latitude"),
           longitude: numberField("longitude"),
-          mass: numberField("mass"),
-          meanAnomaly: numberField("meanAnomaly"),
-          name: formData.get("name"),
-          orbitAltitudeType: formData.get("orbitAltitudeType"),
-          orbitPathType: formData.get("orbitPathType"),
-          payloadDeployed: formData.has("payloadDeployed"),
-          raan: numberField("raan"),
-          semiMajorAxis: numberField("semiMajorAxis"),
-          solarPanelsDeployed: formData.has("solarPanelsDeployed"),
-          temperature: numberField("temperature"),
-          velocity: numberField("velocity")
+          name: formData.get("name")
         })
       });
 
@@ -70,7 +57,7 @@ export default function CreateGroundStation() {
         </div>
 
         <div className="flex items-center gap-4">
-          <a href="/" className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">BACK</a>
+          <a href={getSimulationReturnPath()} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">BACK</a>
         </div>
       </div>
 

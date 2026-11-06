@@ -21,8 +21,7 @@ class GroundStationServiceTest {
     private final ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
     private final SatelliteRepository satellites = mock(SatelliteRepository.class);
     private final ScenarioRepository scenarios = mock(ScenarioRepository.class);
-    private final GroundStationService service = new GroundStationService(repository, contactWindows, eventPublisher,
-            satellites, scenarios);
+    private final GroundStationService service = new GroundStationService(repository, contactWindows, eventPublisher, satellites, scenarios);
 
     @Test
     void creatingGroundStationRequestsPredictionRefresh() {

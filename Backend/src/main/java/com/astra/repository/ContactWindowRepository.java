@@ -10,9 +10,15 @@ import org.springframework.stereotype.Repository;
 import com.astra.model.ContactWindow;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 
 @Repository
 public interface ContactWindowRepository extends JpaRepository<ContactWindow, Long> {
+
+    @Modifying
+    @Query("DELETE FROM ContactWindow cw WHERE cw.satellite.simulationSession.id = :sessionId")
+    int deleteBySimulationSessionId(@Param("sessionId") UUID sessionId);
+
     void deleteByLosTimeBefore(java.time.Instant instant);
 
        @Modifying

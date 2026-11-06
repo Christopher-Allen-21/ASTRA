@@ -1,9 +1,13 @@
 package com.astra.controller;
 
 import com.astra.model.GroundStation;
+import com.astra.model.SimulationSession;
+import com.astra.service.AuthService;
 import com.astra.service.GroundStationService;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -15,14 +19,20 @@ import java.util.Map;
 public class GroundStationController {
 
     private final GroundStationService groundStationService;
+    private final AuthService authService;
 
-    public GroundStationController(GroundStationService groundStationService) {
+    public GroundStationController(GroundStationService groundStationService, AuthService authService) {
         this.groundStationService = groundStationService;
+        this.authService = authService;
     }
 
     @GetMapping
-    public List<GroundStation> getAllGroundStations() {
-        return groundStationService.getAllGroundStations();
+    public List<GroundStation> getAllGroundStations(Authentication authentication) {
+        SimulationSession session = authService.getActiveSimulationSessionForUser(authentication.getName());
+        if (session == null) {
+            return List.of();
+        }
+        return groundStationService.getGroundStationsForSimulationSession(session);
     }
 
     @GetMapping("/{id}")
@@ -36,9 +46,16 @@ public class GroundStationController {
 
     @PostMapping
     public ResponseEntity<GroundStation> createGroundStation(
-            @RequestBody GroundStation groundStation) {
+            @RequestBody GroundStation groundStation,
+            Authentication authentication) {
 
-        GroundStation createdGroundStation = groundStationService.createGroundStation(groundStation);
+        SimulationSession session = authService.getActiveSimulationSessionForUser(
+                authentication == null ? null : authentication.getName());
+        if (session == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Start a simulation session before creating ground stations");
+        }
+
+        GroundStation createdGroundStation = groundStationService.createGroundStation(groundStation, session);
 
         return ResponseEntity.ok(createdGroundStation);
     }

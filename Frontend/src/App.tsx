@@ -1,3 +1,44 @@
+import React from "react";
+import { useAuth } from "./context/AuthContext";
+import { Authenticate } from "./pages/Authenticate";
+import MissionControl, { isMissionControlRoute } from "./pages/MissionControl";
+import ModeSelection from "./pages/ModeSelection";
+
+const AppContent: React.FC = () => {
+  const { token, activeSessionId, mode } = useAuth();
+  const path = window.location.pathname;
+
+  if (!token) {
+    return <Authenticate />;
+  }
+
+  if (isMissionControlRoute(path)) {
+    if (!activeSessionId || !mode) {
+      return <ModeSelection />;
+    }
+
+    return <MissionControl />;
+  }
+
+  if (activeSessionId && mode) {
+    return <MissionControl />;
+  }
+
+  if (path == "/signup") {
+    return <Authenticate />
+  }
+
+  if (path == "/login") {
+    return <Authenticate />
+  }
+
+  if (path === "/mode-selection") {
+    return <ModeSelection />;
+  }
+
+  return <ModeSelection />;
+};
+
 export default function App() {
   return (
     <main className="flex min-h-screen items-start justify-center bg-slate-950 px-5 pb-12 pt-16 text-slate-100 sm:pt-24 md:pt-32 sm:px-8">
@@ -10,4 +51,5 @@ export default function App() {
       </div>
     </main>
   );
+  return <AppContent />;
 }
