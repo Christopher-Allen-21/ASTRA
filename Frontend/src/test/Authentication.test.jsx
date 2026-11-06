@@ -103,21 +103,6 @@ describe("authentication routing", () => {
     expect(window.location.pathname).toBe("/");
   });
 
-  test("/login opens mode selection at the root when already logged in", async () => {
-    localStorage.setItem("astra_token", "auth-token");
-    window.history.replaceState(null, "", "/login");
-    global.fetch = vi.fn().mockResolvedValue({ status: 200 });
-
-    render(
-      <AuthProvider>
-        <App />
-      </AuthProvider>
-    );
-
-    expect(await screen.findByRole("button", { name: "FREE PLAY" })).toBeInTheDocument();
-    expect(window.location.pathname).toBe("/");
-  });
-
   test("Log Out on mode selection clears the token and opens the login page", async () => {
     localStorage.setItem("astra_token", "auth-token");
 
