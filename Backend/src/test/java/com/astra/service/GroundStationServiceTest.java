@@ -80,6 +80,39 @@ class GroundStationServiceTest {
     }
 
     @Test
+    void freePlayCanReuseNameUsedByScenarioSeededStation() {
+        SimulationSession freePlay = simulationSession(SimulationMode.FREE_PLAY);
+        GroundStation scenarioStation = new GroundStation();
+        scenarioStation.setId(1L);
+        scenarioStation.setName("Kennedy Space Center");
+        when(repository.findByNameIgnoreCase("Kennedy Space Center")).thenReturn(List.of(scenarioStation));
+        GroundStation freePlayStation = new GroundStation();
+        freePlayStation.setName("Kennedy Space Center");
+        when(repository.save(freePlayStation)).thenReturn(freePlayStation);
+
+        assertSame(freePlayStation, service.createGroundStation(freePlayStation, freePlay));
+
+        assertSame(freePlay, freePlayStation.getSimulationSession());
+        verify(repository).save(freePlayStation);
+    }
+
+    @Test
+    void sameFreePlaySessionCannotCreateDuplicateGroundStationName() {
+        SimulationSession freePlay = simulationSession(SimulationMode.FREE_PLAY);
+        GroundStation existing = new GroundStation();
+        existing.setId(1L);
+        existing.setName("Kennedy Space Center");
+        existing.setSimulationSession(freePlay);
+        when(repository.findByNameIgnoreCase("Kennedy Space Center")).thenReturn(List.of(existing));
+        GroundStation duplicate = new GroundStation();
+        duplicate.setName("Kennedy Space Center");
+
+        assertThrows(ResponseStatusException.class, () -> service.createGroundStation(duplicate, freePlay));
+
+        verify(repository, never()).save(any());
+    }
+
+    @Test
     void creatingGroundStationWithoutNameIsRejected() {
         ResponseStatusException exception = assertThrows(ResponseStatusException.class,
                 () -> service.createGroundStation(new GroundStation()));

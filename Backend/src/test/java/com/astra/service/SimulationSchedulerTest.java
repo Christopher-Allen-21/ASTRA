@@ -133,6 +133,13 @@ class SimulationSchedulerTest {
 
         when(repository.findBySimulationSession_Id(SESSION_ID)).thenReturn(List.of(invalid, valid));
         when(stations.getGroundStationsForSimulationSession(session)).thenReturn(List.of(first, second));
+        when(orbit.createPropagator(any(Satellite.class))).thenAnswer(invocation -> {
+            Satellite requested = invocation.getArgument(0);
+            if (requested.getSemiMajorAxis() == null) {
+                throw new IllegalArgumentException("Invalid orbital elements");
+            }
+            return mock(org.orekit.propagation.Propagator.class);
+        });
 
         scheduler(repository, orbit, stations, predictions, mock(TelemetryWebSocketHandler.class))
                 .generatePassPredictionsForSession(SESSION_ID);
@@ -183,6 +190,9 @@ class SimulationSchedulerTest {
         when(stations.getGroundStationsForSimulationSession(session)).thenReturn(List.of(station));
         when(orbit.getPropagator(2L)).thenReturn(new org.orekit.propagation.analytical.KeplerianPropagator(launchOrbit));
         when(orbit.getCurrentSimulationDate(2L)).thenReturn(simulationDate);
+        when(orbit.createPropagator(eq(satellite), any(org.orekit.propagation.SpacecraftState.class)))
+                .thenAnswer(invocation -> new org.orekit.propagation.analytical.KeplerianPropagator(
+                        ((org.orekit.propagation.SpacecraftState) invocation.getArgument(1)).getOrbit()));
 
         scheduler(repository, orbit, stations, predictions, mock(TelemetryWebSocketHandler.class))
                 .generatePassPredictionsForSession(SESSION_ID);

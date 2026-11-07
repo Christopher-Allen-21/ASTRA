@@ -46,7 +46,7 @@ class LaunchSitePlacementTest {
         launch(satellite, JOHNSON);
 
         assertAbove(JOHNSON, satellite);
-        assertEquals(45.0, satellite.getInclination());
+        assertEquals(45.0, satellite.getInclination(), 1e-10);
         double startLatitude = satellite.getLatitude();
         when(repository.findById(1L)).thenReturn(Optional.of(satellite));
         service.propagateSatellite(1L, 60);

@@ -11,23 +11,14 @@ import com.astra.repository.SimulationSessionRepository;
 import com.astra.service.scenario.ScenarioEngine;
 
 import jakarta.annotation.PreDestroy;
-import org.orekit.frames.Frame;
-import org.orekit.frames.FramesFactory;
-import org.orekit.orbits.KeplerianOrbit;
-import org.orekit.orbits.Orbit;
-import org.orekit.orbits.PositionAngleType;
 import org.orekit.propagation.Propagator;
-import org.orekit.propagation.analytical.KeplerianPropagator;
 import org.orekit.time.AbsoluteDate;
-import org.orekit.time.TimeScalesFactory;
-import org.orekit.utils.Constants;
 
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -265,34 +256,13 @@ public class SimulationScheduler {
     }
 
     private Propagator buildTemporaryPropagator(Satellite satellite) {
-        KeplerianPropagator livePropagator = orbitalSimulationService.getPropagator(satellite.getId());
+        Propagator livePropagator = orbitalSimulationService.getPropagator(satellite.getId());
         AbsoluteDate simulationDate = orbitalSimulationService.getCurrentSimulationDate(satellite.getId());
         if (livePropagator != null && simulationDate != null) {
-            Orbit initialOrbit = livePropagator.getInitialState().getOrbit();
-            return new KeplerianPropagator(initialOrbit.shiftedBy(simulationDate.durationFrom(initialOrbit.getDate())));
+            return orbitalSimulationService.createPropagator(
+                    satellite, livePropagator.propagate(simulationDate));
         }
-
-        Frame inertialFrame = FramesFactory.getEME2000();
-        // If satellite stores its last persisted simulation timestamp, use that instead of Instant.now()
-        String epochStr = (satellite.getLastSimulationDateUtc() != null)
-                ? satellite.getLastSimulationDateUtc()
-                : Instant.now().toString();
-        AbsoluteDate initialDate = new AbsoluteDate(epochStr, TimeScalesFactory.getUTC());
-
-        KeplerianOrbit orbit = new KeplerianOrbit(
-                satellite.getSemiMajorAxis(),
-                satellite.getEccentricity(),
-                Math.toRadians(satellite.getInclination()),
-                Math.toRadians(satellite.getArgumentOfPerigee()),
-                Math.toRadians(satellite.getRaan()),
-                Math.toRadians(satellite.getMeanAnomaly()),
-                PositionAngleType.MEAN,
-                inertialFrame,
-                initialDate,
-                Constants.WGS84_EARTH_MU
-        );
-
-        return new KeplerianPropagator(orbit);
+        return orbitalSimulationService.createPropagator(satellite);
     }
 
     @PreDestroy

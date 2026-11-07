@@ -139,8 +139,10 @@ class MockWebSocket {
 describe("App Component - Astra Mission Control", () => {
   
   let originalWebSocket;
+  let mockPanelsDeployed;
 
   beforeEach(() => {
+    mockPanelsDeployed = false;
     // Override the global WebSocket with our mock
     originalWebSocket = global.WebSocket;
     global.WebSocket = MockWebSocket;
@@ -173,10 +175,17 @@ describe("App Component - Astra Mission Control", () => {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(null) });
       }
       if (url.includes("/commands/toggle-solar-panels?groundStationId=1")) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({ status: "success" }) });
+        mockPanelsDeployed = !mockPanelsDeployed;
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ id: 6, solarPanelsDeployed: mockPanelsDeployed })
+        });
       }
       if (url.includes("/commands/deploy-payload?groundStationId=1")) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({ status: "success" }) });
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ ...mockSatellites[0], payloadDeployed: true })
+        });
       }
       return Promise.reject(new Error("Unknown API Endpoint: " + url));
     });
@@ -384,7 +393,7 @@ describe("App Component - Astra Mission Control", () => {
 
     await waitFor(() => expect(screen.getByText("STARLINK-1001")).toBeInTheDocument());
 
-    // First click to retract solar panels
+    // First click deploys panels from their initial retracted state.
     const toggleBtn = screen.getByText("TOGGLE SOLAR PANELS");
     fireEvent.click(toggleBtn);
 
@@ -393,10 +402,10 @@ describe("App Component - Astra Mission Control", () => {
         expect.stringContaining("/api/satellites/6/commands/toggle-solar-panels?groundStationId=1"),
         expect.objectContaining({ method: "PUT" })
       );
-      expect(screen.getByText("RETRACTED")).toBeInTheDocument();
+      expect(screen.getByText("DEPLOYED")).toBeInTheDocument();
     });
 
-    // Second click to deploy solar panels
+    // The returned server state is reflected after the second toggle.
     fireEvent.click(toggleBtn);
 
     await waitFor(() => {
@@ -404,7 +413,7 @@ describe("App Component - Astra Mission Control", () => {
         expect.stringContaining("/api/satellites/6/commands/toggle-solar-panels?groundStationId=1"),
         expect.objectContaining({ method: "PUT" })
       );
-      expect(screen.getByText("DEPLOYED")).toBeInTheDocument();
+      expect(screen.getByText("RETRACTED")).toBeInTheDocument();
     });
   });
 

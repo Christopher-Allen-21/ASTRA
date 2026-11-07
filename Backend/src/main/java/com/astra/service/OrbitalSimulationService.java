@@ -7,20 +7,32 @@ import com.astra.repository.SatelliteRepository;
 import com.astra.dto.OrbitPathPoint;
 
 import org.hipparchus.geometry.euclidean.threed.Vector3D;
+import org.hipparchus.ode.nonstiff.DormandPrince853Integrator;
 
+import org.orekit.bodies.CelestialBodyFactory;
 import org.orekit.bodies.GeodeticPoint;
 import org.orekit.bodies.OneAxisEllipsoid;
 import org.orekit.frames.Frame;
 import org.orekit.frames.FramesFactory;
 import org.orekit.orbits.KeplerianOrbit;
 import org.orekit.orbits.Orbit;
+import org.orekit.orbits.OrbitType;
 import org.orekit.orbits.PositionAngleType;
+import org.orekit.orbits.CartesianOrbit;
+import org.orekit.forces.drag.DragForce;
+import org.orekit.forces.drag.IsotropicDrag;
+import org.orekit.forces.gravity.NewtonianAttraction;
+import org.orekit.forces.radiation.IsotropicRadiationSingleCoefficient;
+import org.orekit.forces.radiation.SolarRadiationPressure;
+import org.orekit.models.earth.atmosphere.HarrisPriester;
+import org.orekit.propagation.Propagator;
 import org.orekit.propagation.SpacecraftState;
-import org.orekit.propagation.analytical.KeplerianPropagator;
+import org.orekit.propagation.numerical.NumericalPropagator;
 import org.orekit.time.AbsoluteDate;
 import org.orekit.time.TimeScalesFactory;
 import org.orekit.utils.Constants;
 import org.orekit.utils.IERSConventions;
+import org.orekit.utils.PVCoordinates;
 
 import org.springframework.stereotype.Service;
 
@@ -35,16 +47,24 @@ public class OrbitalSimulationService {
     private static final int MIN_ORBIT_PATH_SEGMENTS = 360;
     private static final int MAX_ORBIT_PATH_SEGMENTS = 720;
     static final double LAUNCH_ASCENT_SECONDS = 120.0; // simulation seconds from liftoff to orbit insertion
+    static final double DEFAULT_SPACECRAFT_MASS_KG = 500.0;
+    static final double DEFAULT_PAYLOAD_MASS_FRACTION = 0.1;
+    static final double BUS_DRAG_AREA_SQUARE_METERS = 4.0;
+    static final double DEPLOYED_PANEL_AREA_SQUARE_METERS = 10.0;
+    static final double DRAG_COEFFICIENT = 2.2;
+    static final double RADIATION_PRESSURE_COEFFICIENT = 1.3;
+    static final double PAYLOAD_SEPARATION_SPEED_METERS_PER_SECOND = 0.1;
 
     private final SatelliteRepository satelliteRepository;
 
-    private final Map<Long, KeplerianPropagator> propagators = new ConcurrentHashMap<>();
+    private final Map<Long, NumericalPropagator> propagators = new ConcurrentHashMap<>();
 
     private final Map<Long, AbsoluteDate> simulationDates = new ConcurrentHashMap<>();
 
     private final Map<Long, List<OrbitPathPoint>> orbitPaths = new ConcurrentHashMap<>();
 
     private final Map<Long, LaunchAscent> ascents = new ConcurrentHashMap<>();
+    private final Map<Long, Boolean> configuredPanelStates = new ConcurrentHashMap<>();
 
     // Climb from the launch site to the orbit insertion point, which sits directly above the site
     private record LaunchAscent(double siteLatitude, double siteLongitude, double siteAltitude,
@@ -80,7 +100,21 @@ public class OrbitalSimulationService {
                 epochUtc,
                 TimeScalesFactory.getUTC());
 
-        KeplerianOrbit initialOrbit = new KeplerianOrbit(
+        KeplerianOrbit initialOrbit = createOrbitFromSatellite(satellite, inertialFrame, initialDate);
+
+        System.out.println("Initialized orbit for satellite: " + satellite.getName() + " at epoch " + epochUtc);
+        this.printSatelliteState(satellite, initialOrbit);
+
+        SpacecraftState initialState = new SpacecraftState(initialOrbit, spacecraftMass(satellite));
+        NumericalPropagator propagator = buildPropagator(satellite, initialState);
+        storePropagator(satellite, propagator, initialDate);
+
+        updateSatelliteState(satellite, propagator, initialDate);
+        orbitPaths.put(satellite.getId(), calculateOrbitPath(propagator, initialDate));
+    }
+
+    private KeplerianOrbit createOrbitFromSatellite(Satellite satellite, Frame frame, AbsoluteDate date) {
+        return new KeplerianOrbit(
                 satellite.getSemiMajorAxis(),
                 satellite.getEccentricity(),
                 Math.toRadians(satellite.getInclination()),
@@ -88,22 +122,128 @@ public class OrbitalSimulationService {
                 Math.toRadians(satellite.getRaan()),
                 Math.toRadians(satellite.getMeanAnomaly()),
                 PositionAngleType.MEAN,
-                inertialFrame,
-                initialDate,
-                Constants.WGS84_EARTH_MU
-        );
+                frame,
+                date,
+                Constants.WGS84_EARTH_MU);
+    }
 
-        System.out.println("Initialized orbit for satellite: " + satellite.getName() + " at epoch " + epochUtc);
-        this.printSatelliteState(satellite, initialOrbit);
+    private NumericalPropagator buildPropagator(Satellite satellite, SpacecraftState initialState) {
+        Orbit orbit = initialState.getOrbit();
+        double[][] tolerances = NumericalPropagator.tolerances(1.0, orbit, OrbitType.CARTESIAN);
+        DormandPrince853Integrator integrator = new DormandPrince853Integrator(
+                0.01, 60.0, tolerances[0], tolerances[1]);
+        NumericalPropagator propagator = new NumericalPropagator(integrator);
+        propagator.setOrbitType(OrbitType.CARTESIAN);
+        propagator.addForceModel(new NewtonianAttraction(Constants.WGS84_EARTH_MU));
 
-        KeplerianPropagator propagator = new KeplerianPropagator(initialOrbit);
+        Frame earthFrame = FramesFactory.getITRF(IERSConventions.IERS_2010, true);
+        OneAxisEllipsoid earth = new OneAxisEllipsoid(
+                Constants.WGS84_EARTH_EQUATORIAL_RADIUS,
+                Constants.WGS84_EARTH_FLATTENING,
+                earthFrame);
+        double effectiveArea = effectiveArea(satellite);
+        propagator.addForceModel(new DragForce(
+                new HarrisPriester(CelestialBodyFactory.getSun(), earth),
+                new IsotropicDrag(effectiveArea, DRAG_COEFFICIENT)));
+        propagator.addForceModel(new SolarRadiationPressure(
+                CelestialBodyFactory.getSun(),
+                earth,
+                new IsotropicRadiationSingleCoefficient(effectiveArea, RADIATION_PRESSURE_COEFFICIENT)));
+        propagator.setInitialState(initialState.withMass(spacecraftMass(satellite)));
+        return propagator;
+    }
 
+    private static double spacecraftMass(Satellite satellite) {
+        Double mass = satellite.getMass();
+        return mass != null && Double.isFinite(mass) && mass > 0.0
+                ? mass
+                : DEFAULT_SPACECRAFT_MASS_KG;
+    }
+
+    private static double effectiveArea(Satellite satellite) {
+        return BUS_DRAG_AREA_SQUARE_METERS
+                + (Boolean.TRUE.equals(satellite.getSolarPanelsDeployed())
+                        ? DEPLOYED_PANEL_AREA_SQUARE_METERS
+                        : 0.0);
+    }
+
+    private void storePropagator(Satellite satellite, NumericalPropagator propagator, AbsoluteDate date) {
         propagators.put(satellite.getId(), propagator);
+        simulationDates.put(satellite.getId(), date);
+        configuredPanelStates.put(satellite.getId(), Boolean.TRUE.equals(satellite.getSolarPanelsDeployed()));
+    }
 
-        simulationDates.put(satellite.getId(), initialDate);
+    public Propagator createPropagator(Satellite satellite, SpacecraftState initialState) {
+        return buildPropagator(satellite, initialState.withMass(spacecraftMass(satellite)));
+    }
 
-        updateSatelliteState(satellite, propagator, initialDate);
-        orbitPaths.put(satellite.getId(), calculateOrbitPath(propagator, initialDate));
+    public Propagator createPropagator(Satellite satellite) {
+        Frame frame = FramesFactory.getEME2000();
+        String epochUtc = satellite.getLastSimulationDateUtc() == null
+                || satellite.getLastSimulationDateUtc().isBlank()
+                        ? Instant.now().toString()
+                        : satellite.getLastSimulationDateUtc();
+        AbsoluteDate date = new AbsoluteDate(epochUtc, TimeScalesFactory.getUTC());
+        return buildPropagator(satellite,
+                new SpacecraftState(createOrbitFromSatellite(satellite, frame, date), spacecraftMass(satellite)));
+    }
+
+    public void reconfigureSolarPanels(Satellite satellite) {
+        NumericalPropagator currentPropagator = propagators.get(satellite.getId());
+        AbsoluteDate currentDate = simulationDates.get(satellite.getId());
+        if (currentPropagator == null || currentDate == null) {
+            initializeSatellite(satellite);
+            return;
+        }
+        SpacecraftState currentState = currentPropagator.propagate(currentDate);
+        NumericalPropagator updatedPropagator = buildPropagator(satellite, currentState);
+        storePropagator(satellite, updatedPropagator, currentDate);
+        updateSatelliteState(satellite, updatedPropagator, currentDate);
+        orbitPaths.put(satellite.getId(), calculateOrbitPath(updatedPropagator, currentDate));
+    }
+
+    public void releasePayload(Satellite satellite) {
+        if (Boolean.TRUE.equals(satellite.getPayloadDeployed())) {
+            return;
+        }
+
+        double totalMass = spacecraftMass(satellite);
+        Double configuredPayloadMass = satellite.getPayloadMass();
+        double payloadMass = configuredPayloadMass != null
+                && Double.isFinite(configuredPayloadMass)
+                && configuredPayloadMass > 0.0
+                && configuredPayloadMass < totalMass
+                        ? configuredPayloadMass
+                        : totalMass * DEFAULT_PAYLOAD_MASS_FRACTION;
+        double remainingMass = totalMass - payloadMass;
+        satellite.setPayloadMass(payloadMass);
+        satellite.setPayloadDeployed(true);
+        satellite.setMass(remainingMass);
+
+        NumericalPropagator currentPropagator = propagators.get(satellite.getId());
+        AbsoluteDate currentDate = simulationDates.get(satellite.getId());
+        if (currentPropagator == null || currentDate == null) {
+            initializeSatellite(satellite);
+            currentPropagator = propagators.get(satellite.getId());
+            currentDate = simulationDates.get(satellite.getId());
+        }
+
+        SpacecraftState state = currentPropagator.propagate(currentDate);
+        Vector3D velocity = state.getPVCoordinates().getVelocity();
+        Vector3D recoil = velocity.normalize().scalarMultiply(
+                -PAYLOAD_SEPARATION_SPEED_METERS_PER_SECOND * payloadMass / totalMass);
+        PVCoordinates separatedState = new PVCoordinates(
+                state.getPVCoordinates().getPosition(),
+                velocity.add(recoil));
+        KeplerianOrbit postSeparationOrbit = new KeplerianOrbit(new CartesianOrbit(
+                separatedState, state.getFrame(), currentDate, Constants.WGS84_EARTH_MU));
+        persistOrbit(satellite, postSeparationOrbit, currentDate);
+
+        SpacecraftState postSeparationState = new SpacecraftState(postSeparationOrbit, remainingMass);
+        NumericalPropagator updatedPropagator = buildPropagator(satellite, postSeparationState);
+        storePropagator(satellite, updatedPropagator, currentDate);
+        updateSatelliteState(satellite, updatedPropagator, currentDate);
+        orbitPaths.put(satellite.getId(), calculateOrbitPath(updatedPropagator, currentDate));
     }
 
     /**
@@ -201,7 +341,7 @@ public class OrbitalSimulationService {
         return normalized < 0 ? normalized + 360.0 : normalized;
     }
 
-    public KeplerianPropagator getPropagator(Long satelliteId) {
+    public Propagator getPropagator(Long satelliteId) {
         return propagators.get(satelliteId);
     }
 
@@ -230,6 +370,7 @@ public class OrbitalSimulationService {
         propagators.remove(satelliteId);
         simulationDates.remove(satelliteId);
         orbitPaths.remove(satelliteId);
+        configuredPanelStates.remove(satelliteId);
     }
 
     /**
@@ -239,6 +380,7 @@ public class OrbitalSimulationService {
         propagators.remove(satelliteId);
         simulationDates.remove(satelliteId);
         orbitPaths.remove(satelliteId);
+        configuredPanelStates.remove(satelliteId);
         ascents.remove(satelliteId);
     }
 
@@ -246,7 +388,7 @@ public class OrbitalSimulationService {
         return orbitPaths.getOrDefault(satelliteId, List.of());
     }
 
-    private List<OrbitPathPoint> calculateOrbitPath(KeplerianPropagator propagator, AbsoluteDate currentDate) {
+    private List<OrbitPathPoint> calculateOrbitPath(Propagator propagator, AbsoluteDate currentDate) {
         KeplerianOrbit currentOrbit = new KeplerianOrbit(propagator.propagate(currentDate).getOrbit());
         Frame inertialFrame = FramesFactory.getEME2000();
         Frame earthFrame = FramesFactory.getITRF(IERSConventions.IERS_2010, true);
@@ -280,7 +422,7 @@ public class OrbitalSimulationService {
         Satellite satellite = satelliteRepository.findById(satelliteId)
                 .orElseThrow(() -> new IllegalArgumentException("Satellite not found: " + satelliteId));
 
-        KeplerianPropagator propagator = propagators.get(satelliteId);
+        NumericalPropagator propagator = propagators.get(satelliteId);
 
         AbsoluteDate currentDate = simulationDates.get(satelliteId);
 
@@ -291,6 +433,13 @@ public class OrbitalSimulationService {
             propagator = propagators.get(satelliteId);
 
             currentDate = simulationDates.get(satelliteId);
+        }
+
+        boolean panelsDeployed = Boolean.TRUE.equals(satellite.getSolarPanelsDeployed());
+        if (!Boolean.valueOf(panelsDeployed).equals(configuredPanelStates.get(satelliteId))) {
+            SpacecraftState currentState = propagator.propagate(currentDate);
+            propagator = buildPropagator(satellite, currentState);
+            storePropagator(satellite, propagator, currentDate);
         }
 
         LaunchAscent ascent = ascents.get(satelliteId);
@@ -317,7 +466,7 @@ public class OrbitalSimulationService {
         return satellite;
     }
 
-    private void updateSatelliteState(Satellite satellite, KeplerianPropagator propagator, AbsoluteDate date) {
+    private void updateSatelliteState(Satellite satellite, Propagator propagator, AbsoluteDate date) {
 
         SpacecraftState state = propagator.propagate(date);
 
@@ -325,15 +474,24 @@ public class OrbitalSimulationService {
 
         satellite.setVelocity(velocity.getNorm());
 
-        // Persist the current Mean Anomaly and UTC simulation timestamp so paused sessions resume seamlessly
+        // Persist osculating elements so force-driven changes survive restarts and propagator eviction.
         KeplerianOrbit keplerianOrbit = new KeplerianOrbit(state.getOrbit());
-        satellite.setMeanAnomaly(normalizeDegrees(Math.toDegrees(keplerianOrbit.getMeanAnomaly())));
-        satellite.setLastSimulationDateUtc(date.toDate(TimeScalesFactory.getUTC()).toInstant().toString());
+        persistOrbit(satellite, keplerianOrbit, date);
 
         updateGeodeticPosition(satellite, state, date);
         satellite.setTemperature(SpacecraftTemperature.celsius(state));
 
         satelliteRepository.save(satellite);
+    }
+
+    private void persistOrbit(Satellite satellite, KeplerianOrbit orbit, AbsoluteDate date) {
+        satellite.setSemiMajorAxis(orbit.getA());
+        satellite.setEccentricity(orbit.getE());
+        satellite.setInclination(Math.toDegrees(orbit.getI()));
+        satellite.setArgumentOfPerigee(normalizeDegrees(Math.toDegrees(orbit.getPerigeeArgument())));
+        satellite.setRaan(normalizeDegrees(Math.toDegrees(orbit.getRightAscensionOfAscendingNode())));
+        satellite.setMeanAnomaly(normalizeDegrees(Math.toDegrees(orbit.getMeanAnomaly())));
+        satellite.setLastSimulationDateUtc(date.toDate(TimeScalesFactory.getUTC()).toInstant().toString());
     }
 
     private void updateGeodeticPosition(Satellite satellite, SpacecraftState state, AbsoluteDate date) {

@@ -15,6 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -67,7 +68,7 @@ public class GroundStationService {
 
     @Transactional
     public GroundStation createGroundStation(GroundStation groundStation, SimulationSession simulationSession) {
-        groundStation.setName(validateUniqueName(groundStation.getName(), null));
+        groundStation.setName(validateUniqueName(groundStation.getName(), null, simulationSession));
         groundStation.setSimulationSession(simulationSession);
         GroundStation createdGroundStation = groundStationRepository.save(groundStation);
         UUID sessionId = createdGroundStation.getSimulationSession() == null
@@ -84,7 +85,8 @@ public class GroundStationService {
         return groundStationRepository.findById(id)
                 .map(groundStation -> {
 
-                    groundStation.setName(validateUniqueName(updatedGroundStation.getName(), id));
+                    groundStation.setName(validateUniqueName(
+                            updatedGroundStation.getName(), id, groundStation.getSimulationSession()));
                     groundStation.setLatitude(updatedGroundStation.getLatitude());
                     groundStation.setLongitude(updatedGroundStation.getLongitude());
                     groundStation.setAltitude(updatedGroundStation.getAltitude());
@@ -94,20 +96,34 @@ public class GroundStationService {
     }
 
     // Satellites choose their launch site by ground station name, so names must be unique (ignoring case)
-    private String validateUniqueName(String name, Long idBeingUpdated) {
+    private String validateUniqueName(String name, Long idBeingUpdated, SimulationSession simulationSession) {
         if (name == null || name.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "name is required");
         }
         
         String trimmedName = name.trim();
         boolean nameTaken = groundStationRepository.findByNameIgnoreCase(trimmedName).stream()
-                .anyMatch(existing -> !existing.getId().equals(idBeingUpdated));
+                .anyMatch(existing -> !Objects.equals(existing.getId(), idBeingUpdated)
+                        && isNameInScope(existing, simulationSession));
         
         if (nameTaken) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "A ground station named '" + trimmedName + "' already exists");
         }
         return trimmedName;
+    }
+
+    private boolean isNameInScope(GroundStation existing, SimulationSession simulationSession) {
+        if (simulationSession == null) {
+            return true;
+        }
+
+        SimulationSession existingSession = existing.getSimulationSession();
+        if (simulationSession.getMode() == SimulationMode.FREE_PLAY) {
+            return existingSession != null && simulationSession.getId().equals(existingSession.getId());
+        }
+
+        return existingSession == null || simulationSession.getId().equals(existingSession.getId());
     }
 
     @Transactional

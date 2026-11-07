@@ -775,16 +775,21 @@ function Main() {
     });
 
     if (!response.ok) {
-      alert(await response.text())
-      console.error("Failed to toggle solar panels:", response.statusText, await response.text());
+      const details = await response.text();
+      alert(details);
+      console.error("Failed to toggle solar panels:", response.statusText, details);
     } else {
       const data = await response.json();
-      if (solarPanelsDeployed) {
+      const panelsDeployed = Boolean(data.solarPanelsDeployed);
+      if (!panelsDeployed) {
         console.log("Solar panels retracted successfully.", data);
       } else {
         console.log("Solar panels deployed successfully.", data);
       }
-      setSolarPanelsDeployed(!solarPanelsDeployed);
+      setSolarPanelsDeployed(panelsDeployed);
+      setSatelliteData((current) => current.map((satellite) =>
+        satellite.id === data.id ? { ...satellite, solarPanelsDeployed: panelsDeployed } : satellite
+      ));
     }
   };
 
@@ -803,12 +808,17 @@ function Main() {
     });
 
     if (!response.ok) {
-      alert(await response.text())
-      console.error("Failed to release payload:", response.statusText, await response.text());
+      const details = await response.text();
+      alert(details);
+      console.error("Failed to release payload:", response.statusText, details);
     } else {
       const data = await response.json();
       console.log("Payload released successfully.", data);
-      setPayloadDeployed(true);
+      const isPayloadDeployed = Boolean(data.payloadDeployed);
+      setPayloadDeployed(isPayloadDeployed);
+      setSatelliteData((current) => current.map((satellite) =>
+        satellite.id === data.id ? { ...satellite, ...data } : satellite
+      ));
       if (selectedSatelliteId === missionSatelliteId) {
         await fetchMission(selectedSatelliteId);
       }

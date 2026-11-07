@@ -92,6 +92,7 @@ class SatelliteServiceTest {
                 () -> assertEquals(0.0, created.getEccentricity()),
                 () -> assertEquals(90.0, created.getInclination()),
                 () -> assertEquals(0.0, created.getArgumentOfPerigee()),
+                () -> assertEquals(10.0, created.getPayloadMass()),
                 () -> assertSame(johnson, created.getLaunchSite()));
         verify(orbit).placeAboveLaunchSite(created, johnson);
     }

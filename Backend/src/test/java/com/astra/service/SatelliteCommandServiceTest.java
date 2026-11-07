@@ -26,6 +26,8 @@ class SatelliteCommandServiceTest {
         Satellite satellite = new Satellite();
         satellite.setId(7L);
         satellite.setName("ASTRA");
+        satellite.setMass(100.0);
+        satellite.setPayloadMass(10.0);
         satellite.setSimulationSession(session);
         when(session.getId()).thenReturn(sessionId);
         when(repository.findById(7L)).thenReturn(Optional.of(satellite));
@@ -35,6 +37,11 @@ class SatelliteCommandServiceTest {
         service.changePosition(sessionId, 7L, -30.0, 120.0);
         service.changeBatteryLevel(sessionId, 7L, 75.0);
         service.changeTemperature(sessionId, 7L, -20.0);
+        doAnswer(invocation -> {
+            satellite.setPayloadDeployed(true);
+            satellite.setMass(90.0);
+            return null;
+        }).when(orbit).releasePayload(satellite);
         service.deployPayload(sessionId, 7L);
         assertAll(
                 () -> assertEquals(400_000.0, satellite.getAltitude()),
@@ -44,6 +51,7 @@ class SatelliteCommandServiceTest {
                 () -> assertEquals(75.0, satellite.getBatteryLevel()),
                 () -> assertEquals(-20.0, satellite.getTemperature()),
                 () -> assertTrue(satellite.getPayloadDeployed()),
+                () -> assertEquals(90.0, satellite.getMass()),
                 () -> assertEquals("ASTRA", satellite.getName()),
                 () -> assertEquals(7L, satellite.getId()));
         verify(repository, times(6)).save(satellite);
@@ -58,9 +66,24 @@ class SatelliteCommandServiceTest {
         when(session.getId()).thenReturn(sessionId);
         service.toggleSolarPanels(sessionId, 7L);
         assertTrue(satellite.getSolarPanelsDeployed());
+        verify(orbit).reconfigureSolarPanels(satellite);
         service.toggleSolarPanels(sessionId, 7L);
         assertFalse(satellite.getSolarPanelsDeployed());
         verify(repository, times(2)).save(satellite);
+    }
+
+    @Test
+    void alreadyReleasedPayloadIsNotSeparatedTwice() {
+        Satellite satellite = new Satellite();
+        satellite.setPayloadDeployed(true);
+        satellite.setSimulationSession(session);
+        when(repository.findById(7L)).thenReturn(Optional.of(satellite));
+        when(session.getId()).thenReturn(sessionId);
+
+        assertSame(satellite, service.deployPayload(sessionId, 7L).orElseThrow());
+
+        verify(repository, never()).save(any());
+        verifyNoInteractions(orbit, scenarioEngine);
     }
 
     @Test

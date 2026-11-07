@@ -91,7 +91,10 @@ public class SatelliteCommandService {
     public Optional<Satellite> deployPayload(UUID sessionId, Long satelliteId) {
         return findSatelliteInSession(satelliteId, sessionId)
                 .map(satellite -> {
-                    satellite.setPayloadDeployed(true);
+                    if (Boolean.TRUE.equals(satellite.getPayloadDeployed())) {
+                        return satellite;
+                    }
+                    orbitalSimulationService.releasePayload(satellite);
                     Satellite saved = satelliteRepository.save(satellite);
                     scenarioEngine.onAction(saved, MissionAction.PAYLOAD_DEPLOYED);
                     return saved;
@@ -102,6 +105,7 @@ public class SatelliteCommandService {
         return findSatelliteInSession(satelliteId, sessionId)
                 .map(satellite -> {
                     satellite.setSolarPanelsDeployed(!Boolean.TRUE.equals(satellite.getSolarPanelsDeployed()));
+                    orbitalSimulationService.reconfigureSolarPanels(satellite);
                     Satellite saved = satelliteRepository.save(satellite);
                     scenarioEngine.onAction(saved, MissionAction.SOLAR_PANELS_TOGGLED);
                     return saved;

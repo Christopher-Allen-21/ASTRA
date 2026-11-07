@@ -76,3 +76,11 @@ Content-Type: application/json
 
 {"speedMultiplier": 10}
 ```
+
+## Orbital force model and spacecraft actions
+
+Satellites are propagated with Orekit's numerical Dormand-Prince integrator using central Earth gravity, the Harris-Priester atmospheric drag model, and solar radiation pressure. The spacecraft uses a fixed isotropic effective-area approximation; deployed panels add 10 m² to the 4 m² bus area for drag and radiation pressure. Drag and radiation coefficients are 2.2 and 1.3, respectively.
+
+New satellites assign 10% of their configured mass to the payload (50 kg for the 500 kg scenario satellite). Releasing it reduces the spacecraft mass and gives the detached payload a modeled 0.1 m/s separation speed along the current velocity direction. The spacecraft receives the opposite, momentum-conserving recoil; the payload itself is not separately propagated or displayed.
+
+Force-driven osculating orbital elements and the current simulation timestamp are persisted each tick and used to rebuild the force model after a restart or pause. Panel deployment/retraction changes the effective area from the next propagation step. These are baseline spacecraft assumptions; the UI's velocity and trajectory changes are physically scaled and may be gradual.

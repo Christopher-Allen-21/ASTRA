@@ -156,6 +156,9 @@ public class SatelliteService {
         Satellite satellite = new Satellite();
         satellite.setName(request.getName());
         satellite.setMass(request.getMass());
+        if (request.getMass() != null && Double.isFinite(request.getMass()) && request.getMass() > 0.0) {
+            satellite.setPayloadMass(request.getMass() * 0.1);
+        }
         satellite.setBatteryLevel(batteryLevel);
         satellite.setOrbitAltitudeType(request.getOrbitAltitudeType());
         satellite.setOrbitPathType(request.getOrbitPathType());

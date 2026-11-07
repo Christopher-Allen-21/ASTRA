@@ -18,6 +18,7 @@ public class Satellite {
 
     private String name;
     private Double mass;
+    private Double payloadMass;
 
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "simulation_session_id")
