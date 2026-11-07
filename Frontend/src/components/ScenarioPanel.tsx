@@ -101,7 +101,7 @@ export default function ScenarioPanel({ scenario, mission, satellite, launching,
   const triggeredEvents = scenario.events.filter(event => mission?.triggeredEventIds.includes(event.id));
 
   return (
-    <div className="absolute top-20 right-4 w-90 max-h-[calc(100vh-7.5rem)] z-10 bg-slate-900/80 backdrop-blur-md border border-slate-700 rounded-lg p-5 shadow-lg flex flex-col gap-5 overflow-y-auto overscroll-contain">
+    <div className="absolute top-20 right-4 z-10 flex max-h-[calc(100vh-7.5rem)] w-90 flex-col gap-5 overflow-y-auto overscroll-contain rounded-lg border border-slate-700 bg-slate-900/80 p-5 shadow-lg backdrop-blur-md max-xl:top-36 max-xl:left-2 max-xl:right-2 max-xl:max-h-[calc(100vh-11rem)] max-xl:w-auto">
       <div>
         <div className="flex items-center justify-between border-b border-slate-700 pb-2 mb-3">
           <h2 className="text-xs font-bold tracking-widest text-slate-400">MISSION BRIEFING</h2>

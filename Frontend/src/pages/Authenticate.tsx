@@ -45,23 +45,23 @@ export const Authenticate: React.FC = () => {
   };
 
   return (
-    <main className="flex min-h-screen items-start justify-center bg-slate-950 px-5 pb-12 pt-16 text-slate-100 sm:pt-24 md:pt-32 sm:px-8">
+    <main className="flex min-h-screen items-center justify-center bg-slate-950 px-5 py-12 text-slate-100 sm:px-8">
       <div className="w-full max-w-md text-center">
-        <h1 className="m-0! text-3xl! font-extrabold! tracking-[0.12em]! text-blue-300! drop-shadow-[0_0_24px_rgba(96,165,250,0.2)] sm:text-4xl!">ASTRA MISSION CONTROL</h1>
+        <h1 className="m-0 text-3xl font-extrabold tracking-[0.12em] text-blue-300 sm:text-4xl">ASTRA MISSION CONTROL</h1>
 
-        <div className="mt-10 rounded border border-slate-700 bg-slate-900 p-6 text-left shadow-lg sm:p-8">
-          <h2 className="mb-6! text-center text-sm! font-bold! tracking-widest! text-slate-300! uppercase">{isRegistering ? "Create ASTRA Account" : "Sign In to ASTRA"}</h2>
-          {error && <div className="mb-4 rounded border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-400">{error}</div>}
-          {statusMsg && <div className="mb-4 rounded border border-green-500/40 bg-green-500/10 px-3 py-2 text-sm text-green-400">{statusMsg}</div>}
+        <div className="mt-8 rounded-lg border border-slate-700 bg-slate-900/80 p-6 text-left shadow-lg shadow-black/20 backdrop-blur-md sm:mt-10 sm:p-8">
+          <h2 className="mb-6 text-center text-sm font-bold tracking-widest text-slate-300 uppercase">{isRegistering ? "Create ASTRA Account" : "Sign In to ASTRA"}</h2>
+          {error && <div className="mb-4 rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-400">{error}</div>}
+          {statusMsg && <div className="mb-4 rounded-md border border-green-500/40 bg-green-500/10 px-3 py-2 text-sm text-green-400">{statusMsg}</div>}
 
-          <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+          <form onSubmit={handleSubmit} className="astra-form flex flex-col gap-3">
             <input
               type="text"
               placeholder="Username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               required
-              className="w-full rounded border border-slate-600 bg-slate-800 px-3 py-2 text-slate-100 placeholder:text-slate-500 focus:border-blue-400 focus:outline-none focus:ring-1 focus:ring-blue-400"
+              className="w-full"
             />
             <input
               type="password"
@@ -69,9 +69,9 @@ export const Authenticate: React.FC = () => {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
-              className="w-full rounded border border-slate-600 bg-slate-800 px-3 py-2 text-slate-100 placeholder:text-slate-500 focus:border-blue-400 focus:outline-none focus:ring-1 focus:ring-blue-400"
+              className="w-full"
             />
-            <button type="submit" className="mt-2 w-full cursor-pointer rounded bg-blue-500 px-4 py-2 text-sm font-bold tracking-widest text-white transition-colors hover:bg-blue-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-300">{isRegistering ? "Register" : "Sign In"}</button>
+            <button type="submit" className="mt-2 w-full rounded border border-blue-500 bg-blue-600 px-4 py-2 text-sm font-bold tracking-widest text-white transition-colors hover:bg-blue-500">{isRegistering ? "Register" : "Sign In"}</button>
           </form>
 
           <div className="mt-4 cursor-default text-center text-sm text-slate-400">
@@ -82,7 +82,7 @@ export const Authenticate: React.FC = () => {
                 setIsRegistering(!isRegistering);
                 setError(null);
               }}
-              className="cursor-pointer transition-colors hover:text-blue-300"
+              className="rounded text-blue-300 transition-colors hover:text-blue-200"
             >
               {isRegistering ? "Sign In" : "Register"}
             </button>

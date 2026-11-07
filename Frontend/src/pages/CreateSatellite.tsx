@@ -100,7 +100,7 @@ export default function CreateSatellite() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-200">
+    <main className="relative min-h-screen bg-slate-950 text-slate-200">
       <div className="absolute top-0 inset-x-0 h-14 z-10 bg-slate-900/80 backdrop-blur-md border-b border-slate-700 flex justify-between items-center px-6 shadow-lg">
         <div className="flex items-center gap-4 text-sm font-bold tracking-widest">
           <span className="text-blue-400">ASTRA MISSION CONTROL</span>
@@ -111,18 +111,17 @@ export default function CreateSatellite() {
         </div>
       </div>
 
-      <div className="mx-auto max-w-2xl pt-14">
-        <ul className="flex flex-col p-6">
-          <li className="bg-slate-800 border border-slate-700 rounded p-4">
+      <div className="mx-auto max-w-2xl px-4 pb-8 pt-20">
+        <section className="rounded-lg border border-slate-700 bg-slate-900/80 p-5 shadow-lg shadow-black/20 sm:p-6">
             <h2 className="text-lg font-bold mb-2">Create Satellite</h2>
             <p className="text-sm text-slate-400">This is where you can create a new satellite for your mission.</p>
-            <form onSubmit={(event) => { event.preventDefault(); void createSatellite(event.currentTarget); }}>
-              <input name="name" type="text" placeholder="Name" required className="mt-2 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200" />
-              <input name="mass" type="number" step="any" placeholder="Mass" required className="mt-2 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200" />
-              <input name="batteryLevel" type="number" min="1" max="100" step="any" placeholder="Battery Level (%)" required className="mt-2 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200" />
+            <form className="astra-form mt-4" onSubmit={(event) => { event.preventDefault(); void createSatellite(event.currentTarget); }}>
+              <input name="name" type="text" placeholder="Name" required />
+              <input name="mass" type="number" step="any" placeholder="Mass" required />
+              <input name="batteryLevel" type="number" min="1" max="100" step="any" placeholder="Battery Level (%)" required />
               <label className="mt-2 block text-sm">
                 Launch site
-                <select name="launchSite" required defaultValue="" disabled={isLoadingGroundStations || groundStations.length === 0} className="mt-1 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200">
+                <select name="launchSite" required defaultValue="" disabled={isLoadingGroundStations || groundStations.length === 0}>
                   <option value="" disabled>{isLoadingGroundStations ? "Loading ground stations..." : "Select a ground station"}</option>
                   {groundStations.map((station) => <option key={station.id} value={station.name}>{station.name}</option>)}
                 </select>
@@ -135,7 +134,6 @@ export default function CreateSatellite() {
                 value={orbitAltitudeType}
                 onChange={(event) => setOrbitAltitudeType(event.target.value as OrbitAltitudeType)}
                 required
-                className="mt-2 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200"
               >
                 <option value="LEO">LEO</option>
                 <option value="MEO">MEO</option>
@@ -146,7 +144,7 @@ export default function CreateSatellite() {
               {orbitAltitudeType === "CUSTOM" && (
                 <label className="mt-2 block text-sm">
                   Semi-major axis (meters, greater than 6,378,137)
-                  <input name="semiMajorAxis" type="number" min="6378137" step="any" required className="mt-1 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200" />
+                  <input name="semiMajorAxis" type="number" min="6378137" step="any" required />
                 </label>
               )}
               <select
@@ -154,7 +152,6 @@ export default function CreateSatellite() {
                 value={orbitPathType}
                 onChange={(event) => setOrbitPathType(event.target.value as OrbitPathType)}
                 required
-                className="mt-2 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200"
               >
                 <option value="EQUATORIAL">Equatorial</option>
                 <option value="INCLINED">Inclined</option>
@@ -167,23 +164,23 @@ export default function CreateSatellite() {
                 <div className="mt-2 space-y-2">
                   <label className="block text-sm">
                     Eccentricity (0 to less than 1)
-                    <input name="eccentricity" type="number" min="0" max="1" step="any" required className="mt-1 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200" />
+                    <input name="eccentricity" type="number" min="0" max="1" step="any" required />
                   </label>
                   <label className="block text-sm">
                     Inclination (0 to 180 degrees)
-                    <input name="inclination" type="number" min="0" max="180" step="any" required className="mt-1 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200" />
+                    <input name="inclination" type="number" min="0" max="180" step="any" required />
                   </label>
                   <label className="block text-sm">
                     Argument of perigee (0 to less than 360 degrees)
-                    <input name="argumentOfPerigee" type="number" min="0" max="360" step="any" required className="mt-1 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200" />
+                    <input name="argumentOfPerigee" type="number" min="0" max="360" step="any" required />
                   </label>
                   <label className="block text-sm">
                     RAAN (0 to less than 360 degrees)
-                    <input name="raan" type="number" min="0" max="360" step="any" required className="mt-1 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200" />
+                    <input name="raan" type="number" min="0" max="360" step="any" required />
                   </label>
                   <label className="block text-sm">
                     Mean anomaly (0 to less than 360 degrees)
-                    <input name="meanAnomaly" type="number" min="0" max="360" step="any" required className="mt-1 p-2 w-full rounded bg-slate-700 border border-slate-600 text-slate-200" />
+                    <input name="meanAnomaly" type="number" min="0" max="360" step="any" required />
                   </label>
                 </div>
               )}
@@ -193,14 +190,13 @@ export default function CreateSatellite() {
                 </p>
               )}
               <div className="mt-4 flex flex-wrap justify-center gap-3">
-                <button type="submit" disabled={isSubmitting || isLoadingGroundStations || groundStations.length === 0} className="px-4 py-2 bg-blue-500 hover:bg-blue-600 disabled:opacity-50 rounded text-sm font-bold tracking-wider transition-colors">
+                <button type="submit" disabled={isSubmitting || isLoadingGroundStations || groundStations.length === 0} className="rounded border bg-blue-900/50 border-blue-400 hover:bg-blue-500 text-blue-200 px-4 py-2 text-sm font-bold tracking-wider transition-colors disabled:opacity-50">
                   {isSubmitting ? "Creating..." : "Create"}
                 </button>
                 {feedback?.type === "success" && <ResumeSimulationButton />}
               </div>
             </form>
-          </li>
-        </ul>
+        </section>
       </div>
     </main>
   );

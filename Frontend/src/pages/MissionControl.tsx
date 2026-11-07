@@ -928,7 +928,7 @@ function Main() {
         />
       )}
       {!scenario && scenarioError && (
-        <div className="absolute top-20 right-4 w-90 z-10 bg-slate-900/80 backdrop-blur-md border border-red-500 rounded-lg p-4 text-xs text-red-400" role="alert">{scenarioError}</div>
+        <div className="absolute top-20 right-4 z-10 w-90 rounded-lg border border-red-500 bg-slate-900/80 p-4 text-xs text-red-400 backdrop-blur-md max-xl:top-36 max-xl:left-2 max-xl:right-2 max-xl:w-auto" role="alert">{scenarioError}</div>
       )}
 
       {/* END SESSION CONFIRMATION */}
@@ -947,18 +947,18 @@ function Main() {
       )}
 
       {/* HEADER */}
-      <div className="absolute top-0 inset-x-0 h-14 z-10 bg-slate-900/80 backdrop-blur-md border-b border-slate-700 flex justify-between items-center px-6 shadow-lg">
-        <div className="flex items-center gap-4 text-sm font-bold tracking-widest">
-          <button type="button" onClick={() => setEndSessionAction("Going back")} disabled={isChangingMode} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 disabled:opacity-50 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">← BACK</button>
-          <span className="text-blue-400">ASTRA MISSION CONTROL</span>
+      <div className="absolute top-0 inset-x-0 z-10 flex min-h-14 flex-wrap items-center justify-between gap-2 border-b border-slate-700 bg-slate-900/80 px-3 py-2 shadow-lg backdrop-blur-md sm:px-6 xl:h-14 xl:flex-nowrap xl:py-0">
+        <div className="flex items-center gap-2 font-bold tracking-widest sm:gap-4">
+          <button type="button" onClick={() => setEndSessionAction("Going back")} disabled={isChangingMode} className="rounded border border-slate-600 bg-slate-800 px-2 py-2 text-xs font-bold tracking-wider transition-colors hover:bg-slate-700 disabled:opacity-50 sm:px-4">← BACK</button>
+          <span className="text-[10px] text-blue-400 sm:text-sm">ASTRA MISSION CONTROL</span>
         </div>
 
         {/* COMMAND & CONTROL PANEL */}
-        <div className="flex items-center gap-4">
-          <button onClick={toggleSolarPanels} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">TOGGLE SOLAR PANELS</button>
-          <button onClick={releasePayload} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">RELEASE PAYLOAD</button>
-          <button className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">IMPLEMENT BURN</button>
-          <button className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">DIVERT POWER</button>
+        <div className="flex w-full flex-wrap items-center justify-center gap-1 sm:justify-end sm:gap-2 xl:w-auto xl:flex-nowrap xl:justify-end xl:gap-4">
+          <button onClick={toggleSolarPanels} className="shrink-0 rounded border border-slate-600 bg-slate-800 px-2 py-2 text-[10px] font-bold tracking-wider transition-colors hover:bg-slate-700 sm:px-4 sm:text-xs">TOGGLE SOLAR PANELS</button>
+          <button onClick={releasePayload} className="shrink-0 rounded border border-slate-600 bg-slate-800 px-2 py-2 text-[10px] font-bold tracking-wider transition-colors hover:bg-slate-700 sm:px-4 sm:text-xs">RELEASE PAYLOAD</button>
+          <button className="shrink-0 rounded border border-slate-600 bg-slate-800 px-2 py-2 text-[10px] font-bold tracking-wider transition-colors hover:bg-slate-700 sm:px-4 sm:text-xs">IMPLEMENT BURN</button>
+          <button className="shrink-0 rounded border border-slate-600 bg-slate-800 px-2 py-2 text-[10px] font-bold tracking-wider transition-colors hover:bg-slate-700 sm:px-4 sm:text-xs">DIVERT POWER</button>
           
           {/* SETTINGS MENU (opening it also pauses the simulation) */}
           <>
@@ -969,7 +969,7 @@ function Main() {
               aria-expanded={menuOpen}
               disabled={pauseLoading}
               onClick={() => { setMenuOpen(true); togglePause(true); }}
-              className="px-3 py-1 rounded-full border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer"
+              className="shrink-0 rounded border border-slate-600 bg-slate-800 px-3 py-1 transition-colors hover:bg-slate-700"
             >
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="size-6">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.325.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 0 1 1.37.49l1.296 2.247a1.125 1.125 0 0 1-.26 1.431l-1.003.827c-.293.241-.438.613-.43.992a7.723 7.723 0 0 1 0 .255c-.008.378.137.75.43.991l1.004.827c.424.35.534.955.26 1.43l-1.298 2.247a1.125 1.125 0 0 1-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.47 6.47 0 0 1-.22.128c-.331.183-.581.495-.644.869l-.213 1.281c-.09.543-.56.94-1.11.94h-2.594c-.55 0-1.019-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 0 1-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 0 1-1.369-.49l-1.297-2.247a1.125 1.125 0 0 1 .26-1.431l1.004-.827c.292-.24.437-.613.43-.991a6.932 6.932 0 0 1 0-.255c.007-.38-.138-.751-.43-.992l-1.004-.827a1.125 1.125 0 0 1-.26-1.43l1.297-2.247a1.125 1.125 0 0 1 1.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.086.22-.128.332-.183.582-.495.644-.869l.214-1.28Z" />
@@ -989,12 +989,12 @@ function Main() {
                     
                     <label className="flex cursor-pointer items-center justify-between py-2 text-sm">
                       <span>Latitude / Longitude Lines</span>
-                      <input type="checkbox" checked={showLatLongLines} onChange={(event) => setShowLatLongLines(event.target.checked)} className="size-4 accent-blue-400 hover:cursor-pointer"/>
+                      <input type="checkbox" checked={showLatLongLines} onChange={(event) => setShowLatLongLines(event.target.checked)} className="size-4 bg-blue-900/50 hover:cursor-pointer"/>
                     </label>
                     
                     <label className="flex cursor-pointer items-center justify-between py-2 text-sm">
                       <span>Satellite Orbit Lines</span>
-                      <input type="checkbox" checked={showOrbitLines} onChange={(event) => setShowOrbitLines(event.target.checked)} className="size-4 accent-blue-400 hover:cursor-pointer"/>
+                      <input type="checkbox" checked={showOrbitLines} onChange={(event) => setShowOrbitLines(event.target.checked)} className="size-4 bg-blue-900/50 hover:cursor-pointer"/>
                     </label>
                   </div>
                   
@@ -1021,7 +1021,7 @@ function Main() {
                     <button
                       onClick={() => { setMenuOpen(false); togglePause(false); }}
                       disabled={pauseLoading}
-                      className="px-8 py-3 border bg-blue-600 border-blue-500 hover:bg-blue-500 cursor-pointer transition-colors rounded text-sm font-bold tracking-widest shadow-lg"
+                      className="px-8 py-3 border bg-blue-900/50 border-blue-400 hover:bg-blue-500 text-blue-200 cursor-pointer transition-colors rounded text-sm font-bold tracking-widest shadow-lg"
                       >
                         RESUME
                     </button>
@@ -1036,23 +1036,23 @@ function Main() {
       </div>
 
       {/* TELEMETRY DASHBOARD */}
-      <div className="absolute top-20 left-4 bottom-10 w-100 z-10 bg-slate-900/80 backdrop-blur-md border border-slate-700 rounded-lg p-5 shadow-lg flex flex-col gap-6 overflow-y-auto overflow-x-hidden overscroll-contain [&>div]:shrink-0">
+      <div className="absolute top-20 left-4 bottom-10 z-10 flex w-100 flex-col gap-6 overflow-x-hidden overflow-y-auto overscroll-contain rounded-lg border border-slate-700 bg-slate-900/80 p-5 shadow-lg backdrop-blur-md [&>div]:shrink-0 max-xl:top-36 max-xl:left-2 max-xl:right-2 max-xl:w-auto">
 
         <div>
-          <h2 className="text-xs font-bold tracking-widest text-slate-400 mb-3">SIMULATION SPEED</h2>
+          <h2 className="text-sm font-bold tracking-widest text-slate-200 mb-3">SIMULATION SPEED</h2>
           <div className="flex items-stretch gap-4">
             <PauseButton
               isPaused={isPaused}
               disabled={pauseLoading}
               onToggle={(next) => togglePause(next)}
-              className={`px-3 py-1 border rounded cursor-pointer disabled:opacity-50 ${isPaused ? "bg-blue-900/50 border-blue-400" : "bg-slate-800 border-slate-600 hover:bg-slate-700"}`}
+              className={`px-3 py-1 border rounded cursor-pointer hover:bg-slate-700 disabled:opacity-50 ${isPaused ? "bg-blue-900/50 border-blue-400" : "bg-slate-800 border-slate-600 hover:bg-slate-700"}`}
             />
             <div className="w-px bg-slate-700" aria-hidden="true" />
             <div className="flex gap-2" role="group" aria-label="Simulation speed">
               {[1, 2, 10].map(multiplier => (
                 <button key={multiplier} aria-pressed={simulationSpeed === multiplier}
                   disabled={speedPending} onClick={() => changeSimulationSpeed(multiplier)}
-                  className={`px-4 py-2 border rounded cursor-pointer text-sm disabled:opacity-50 ${simulationSpeed === multiplier ? "bg-blue-900/50 border-blue-400" : "bg-slate-800 border-slate-600"}`}>
+                  className={`px-4 py-2 border rounded cursor-pointer text-sm disabled:opacity-50 ${simulationSpeed === multiplier ? "bg-blue-900/50 border-blue-400 hover:bg-blue-500" : "bg-slate-800 border-slate-600 hover:bg-slate-700"}`}>
                   {multiplier}×
                 </button>
               ))}
@@ -1065,7 +1065,7 @@ function Main() {
         {/* ASSETS SECTION */}
         <div>
           <div className="flex justify-between border-b border-slate-700 pb-2 mb-3">
-            <h2 className="text-xs font-bold tracking-widest text-slate-400">ASSETS</h2>
+            <h2 className="text-sm font-bold tracking-widest text-slate-200">ASSETS</h2>
             <div className="flex items-center gap-2">
               {!isFetching && contactStatus?.currentlyVisible === true && (
                 <>
@@ -1092,7 +1092,7 @@ function Main() {
                     onClick={() => handleSwitchGroundStation(data.id)}
                     key={`gs-${index}`}
                     className={`w-full px-4 py-2 border cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center ${isActive
-                        ? "bg-blue-900/50 border-blue-400 text-blue-200"
+                        ? "bg-blue-900/50 border-blue-400 hover:bg-blue-500 text-blue-200"
                         : "bg-slate-800 border-slate-600 hover:bg-slate-700"
                       }`}
                   >
@@ -1112,7 +1112,7 @@ function Main() {
                     onClick={() => handleSwitchSatellite(data.id)}
                     key={`sat-${index}`}
                     className={`w-full px-4 py-2 border cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center ${isActive
-                        ? "bg-blue-900/50 border-blue-400 text-blue-200"
+                        ? "bg-blue-900/50 border-blue-400 hover:bg-blue-500 text-blue-200"
                         : "bg-slate-800 border-slate-600 hover:bg-slate-700"
                       }`}
                   >
@@ -1126,7 +1126,7 @@ function Main() {
 
         {/* LIVE TELEMETRY SECTION */}
         <div className="pointer-events-none">
-          <h2 className="text-xs font-bold tracking-widest text-slate-400 border-b border-slate-700 pb-2 mb-3">LIVE TELEMETRY</h2>
+          <h2 className="text-sm font-bold tracking-widest text-slate-200 border-b border-slate-700 pb-2 mb-3">LIVE TELEMETRY</h2>
           {(() => {
             const activeData = satelliteData.find(s => s.id === selectedSatelliteId);
 
@@ -1179,7 +1179,7 @@ function Main() {
 
         {/* DIAGNOSTICS SECTION */}
         <div className="pointer-events-none">
-          <h2 className="text-xs font-bold tracking-widest text-slate-400 border-b border-slate-700 pb-2 mb-3">DIAGNOSTICS</h2>
+          <h2 className="text-sm font-bold tracking-widest text-slate-200 border-b border-slate-700 pb-2 mb-3">DIAGNOSTICS</h2>
           <ul className="flex flex-col gap-2 font-mono text-xs text-slate-300">
             <li>&gt; Solar Array: <span id="solar-panel-status" className={solarPanelsDeployed ? "text-green-400" : "text-yellow-400"}>{solarPanelsDeployed ? "DEPLOYED" : "RETRACTED"}</span></li>
             <li>&gt; Payload: <span className={payloadDeployed ? "text-green-400" : "text-yellow-400"}>{payloadDeployed ? "RELEASED" : "SECURED"}</span></li>

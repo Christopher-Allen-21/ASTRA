@@ -83,7 +83,7 @@ export default function DeleteSatellite() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-200">
+    <main className="relative min-h-screen bg-slate-950 text-slate-200">
       <div className="absolute top-0 inset-x-0 h-14 z-10 bg-slate-900/80 backdrop-blur-md border-b border-slate-700 flex justify-between items-center px-6 shadow-lg">
         <div className="flex items-center gap-4 text-sm font-bold tracking-widest">
           <span className="text-blue-400">ASTRA MISSION CONTROL</span>
@@ -94,12 +94,11 @@ export default function DeleteSatellite() {
         </div>
       </div>
 
-      <div className="mx-auto max-w-2xl pt-14">
-        <ul className="flex flex-col p-6">
-          <li className="bg-slate-800 border border-slate-700 rounded p-4">
+      <div className="mx-auto max-w-2xl px-4 pb-8 pt-20">
+        <section className="rounded-lg border border-slate-700 bg-slate-900/80 p-5 shadow-lg shadow-black/20 sm:p-6">
             <h2 className="text-lg font-bold mb-2">Delete Satellite</h2>
             <p className="text-sm text-slate-400">Select the satellites you want to delete.</p>
-            <form onSubmit={(event) => { event.preventDefault(); void deleteSatellite(event.currentTarget); }}>
+            <form className="astra-form mt-4" onSubmit={(event) => { event.preventDefault(); void deleteSatellite(event.currentTarget); }}>
               {isLoading ? (
                 <p role="status" className="mt-3 text-sm text-slate-400">Loading satellites...</p>
               ) : satellites.length === 0 ? (
@@ -107,9 +106,9 @@ export default function DeleteSatellite() {
               ) : (
                 <ul className="mt-3 divide-y divide-slate-700">
                   {satellites.map((satellite) => (
-                    <li key={satellite.id} className="py-2">
+                    <li key={satellite.id} className="rounded-md py-2 transition-colors hover:bg-slate-800/70">
                       <label className="flex cursor-pointer items-center gap-3 text-sm">
-                        <input name="satelliteIds" type="checkbox" value={satellite.id} disabled={isSubmitting} />
+                        <input name="satelliteIds" type="checkbox" value={satellite.id} disabled={isSubmitting} className="bg-blue-900/50" />
                         <span>{satellite.name || `Satellite ${satellite.id}`}</span>
                         <span className="ml-auto text-xs text-slate-400">ID {satellite.id}</span>
                       </label>
@@ -123,14 +122,13 @@ export default function DeleteSatellite() {
                 </p>
               )}
               <div className="mt-4 flex flex-wrap justify-center gap-3">
-                <button type="submit" disabled={isSubmitting || isLoading || satellites.length === 0} className="px-4 py-2 bg-blue-500 hover:bg-blue-600 disabled:opacity-50 rounded text-sm font-bold tracking-wider transition-colors">
+                <button type="submit" disabled={isSubmitting || isLoading || satellites.length === 0} className="rounded border bg-blue-900/50 border-blue-400 hover:bg-blue-500 text-blue-200 px-4 py-2 text-sm font-bold tracking-wider transition-colors disabled:opacity-50">
                   {isSubmitting ? "Deleting..." : "Delete"}
                 </button>
                 {feedback?.type === "success" && <ResumeSimulationButton />}
               </div>
             </form>
-          </li>
-        </ul>
+        </section>
       </div>
     </main>
   );

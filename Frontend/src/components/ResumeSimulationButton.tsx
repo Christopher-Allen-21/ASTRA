@@ -27,7 +27,7 @@ export default function ResumeSimulationButton() {
 
   return (
     <>
-      <button type="button" onClick={resumeSimulation} disabled={isResuming} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 disabled:opacity-50 rounded text-sm font-bold tracking-wider transition-colors">
+      <button type="button" onClick={resumeSimulation} disabled={isResuming} className="rounded border border-slate-600 bg-slate-800 px-4 py-2 text-sm font-bold tracking-wider transition-colors hover:border-slate-500 hover:bg-slate-700 disabled:opacity-50">
         {isResuming ? "Resuming..." : "Resume Simulation"}
       </button>
       {error && <span role="alert" className="w-full text-center text-sm text-red-400">{error}</span>}
