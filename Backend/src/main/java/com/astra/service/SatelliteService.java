@@ -6,6 +6,7 @@ import com.astra.model.OrbitAltitudeType;
 import com.astra.model.OrbitPathType;
 import com.astra.model.Satellite;
 import com.astra.model.Scenario;
+import com.astra.model.SimulationMode;
 import com.astra.repository.ContactWindowRepository;
 import com.astra.repository.GroundStationRepository;
 import com.astra.repository.SatelliteRepository;
@@ -74,7 +75,7 @@ public class SatelliteService {
 
     @Transactional
     public Satellite createSatellite(CreateSatelliteRequest request, SimulationSession simulationSession) {
-        Satellite satellite = toSatellite(request);
+        Satellite satellite = toSatellite(request, simulationSession);
         satellite.setSimulationSession(simulationSession);
         Scenario scenario = findScenario(request, satellite.getLaunchSite());
 
@@ -114,11 +115,17 @@ public class SatelliteService {
     }
 
     // Users pick the launch site by ground station name, so the name has to identify exactly one station
-    private GroundStation findLaunchSite(String name) {
+    private GroundStation findLaunchSite(String name, SimulationSession simulationSession) {
         if (name == null || name.isBlank()) {
             throw badRequest("launchSite is required");
         }
         List<GroundStation> matches = groundStationRepository.findByNameIgnoreCase(name.trim());
+        if (simulationSession != null && simulationSession.getMode() == SimulationMode.FREE_PLAY) {
+            matches = matches.stream()
+                    .filter(station -> station.getSimulationSession() != null
+                            && simulationSession.getId().equals(station.getSimulationSession().getId()))
+                    .toList();
+        }
         if (matches.isEmpty()) {
             throw badRequest("launchSite '" + name.trim() + "' is not an existing ground station");
         }
@@ -129,12 +136,12 @@ public class SatelliteService {
         return matches.get(0);
     }
 
-    private Satellite toSatellite(CreateSatelliteRequest request) {
+    private Satellite toSatellite(CreateSatelliteRequest request, SimulationSession simulationSession) {
         if (request.getOrbitAltitudeType() == null || request.getOrbitPathType() == null) {
             throw badRequest("orbitAltitudeType and orbitPathType are required");
         }
 
-        GroundStation launchSite = findLaunchSite(request.getLaunchSite());
+        GroundStation launchSite = findLaunchSite(request.getLaunchSite(), simulationSession);
 
         // The launch site determines where the satellite starts, so these can't be chosen independently
         rejectLaunchSiteDerived(request.isRaanProvided(), "raan");

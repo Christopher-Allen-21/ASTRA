@@ -1,6 +1,7 @@
 package com.astra.service;
 
 import com.astra.model.GroundStation;
+import com.astra.model.SimulationMode;
 import com.astra.model.SimulationSession;
 import com.astra.repository.ContactWindowRepository;
 import com.astra.repository.GroundStationRepository;
@@ -49,7 +50,9 @@ public class GroundStationService {
         }
         List<GroundStation> stations = new ArrayList<>(
                 groundStationRepository.findBySimulationSessionId(simulationSession.getId()));
-        stations.addAll(groundStationRepository.findBySimulationSessionIsNull());
+        if (simulationSession.getMode() == SimulationMode.SCENARIO) {
+            stations.addAll(groundStationRepository.findBySimulationSessionIsNull());
+        }
         return stations;
     }
 

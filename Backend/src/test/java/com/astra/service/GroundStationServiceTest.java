@@ -1,6 +1,9 @@
 package com.astra.service;
 
 import com.astra.model.GroundStation;
+import com.astra.model.SimulationMode;
+import com.astra.model.SimulationSession;
+import com.astra.model.SimulationStatus;
 import com.astra.repository.ContactWindowRepository;
 import com.astra.repository.GroundStationRepository;
 import com.astra.repository.SatelliteRepository;
@@ -11,6 +14,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -22,6 +26,28 @@ class GroundStationServiceTest {
     private final SatelliteRepository satellites = mock(SatelliteRepository.class);
     private final ScenarioRepository scenarios = mock(ScenarioRepository.class);
     private final GroundStationService service = new GroundStationService(repository, contactWindows, eventPublisher, satellites, scenarios);
+
+    @Test
+    void freePlayGroundStationsExcludeScenarioSeededStations() {
+        SimulationSession session = simulationSession(SimulationMode.FREE_PLAY);
+        GroundStation sessionStation = new GroundStation();
+        when(repository.findBySimulationSessionId(session.getId())).thenReturn(List.of(sessionStation));
+
+        assertEquals(List.of(sessionStation), service.getGroundStationsForSimulationSession(session));
+
+        verify(repository, never()).findBySimulationSessionIsNull();
+    }
+
+    @Test
+    void scenarioGroundStationsIncludeScenarioSeededStations() {
+        SimulationSession session = simulationSession(SimulationMode.SCENARIO);
+        GroundStation sessionStation = new GroundStation();
+        GroundStation scenarioStation = new GroundStation();
+        when(repository.findBySimulationSessionId(session.getId())).thenReturn(List.of(sessionStation));
+        when(repository.findBySimulationSessionIsNull()).thenReturn(List.of(scenarioStation));
+
+        assertEquals(List.of(sessionStation, scenarioStation), service.getGroundStationsForSimulationSession(session));
+    }
 
     @Test
     void creatingGroundStationRequestsPredictionRefresh() {
@@ -133,5 +159,11 @@ class GroundStationServiceTest {
         assertSame(current, service.updateGroundStation(4L, changes).orElseThrow());
 
         verifyNoInteractions(contactWindows, eventPublisher);
+    }
+
+    private static SimulationSession simulationSession(SimulationMode mode) {
+        SimulationSession session = new SimulationSession(null, mode, SimulationStatus.ACTIVE);
+        session.setId(UUID.randomUUID());
+        return session;
     }
 }

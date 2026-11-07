@@ -6,6 +6,9 @@ import com.astra.model.OrbitAltitudeType;
 import com.astra.model.OrbitPathType;
 import com.astra.model.Satellite;
 import com.astra.model.Scenario;
+import com.astra.model.SimulationMode;
+import com.astra.model.SimulationSession;
+import com.astra.model.SimulationStatus;
 import com.astra.repository.ContactWindowRepository;
 import com.astra.repository.GroundStationRepository;
 import com.astra.repository.SatelliteRepository;
@@ -17,6 +20,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
@@ -90,6 +94,24 @@ class SatelliteServiceTest {
                 () -> assertEquals(0.0, created.getArgumentOfPerigee()),
                 () -> assertSame(johnson, created.getLaunchSite()));
         verify(orbit).placeAboveLaunchSite(created, johnson);
+    }
+
+    @Test
+    void freePlayCannotUseScenarioSeededLaunchSites() {
+        SimulationSession session = new SimulationSession(null, SimulationMode.FREE_PLAY, SimulationStatus.ACTIVE);
+        session.setId(UUID.randomUUID());
+        GroundStation scenarioStation = groundStation(2L, "Kennedy Space Center");
+        when(groundStations.findByNameIgnoreCase("Kennedy Space Center")).thenReturn(List.of(scenarioStation));
+        CreateSatelliteRequest request = request("Freeplay satellite", OrbitAltitudeType.LEO,
+                OrbitPathType.INCLINED, null, null, null, null);
+        request.setLaunchSite("Kennedy Space Center");
+
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+                () -> service.createSatellite(request, session));
+
+        assertEquals("launchSite 'Kennedy Space Center' is not an existing ground station", exception.getReason());
+        verify(repository, never()).save(any());
+        verifyNoInteractions(orbit);
     }
 
     @Test
