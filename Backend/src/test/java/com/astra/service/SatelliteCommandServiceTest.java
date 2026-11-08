@@ -2,6 +2,7 @@ package com.astra.service;
 
 import com.astra.model.Satellite;
 import com.astra.model.SimulationSession;
+import com.astra.model.PowerSource;
 import com.astra.repository.SatelliteRepository;
 import com.astra.service.scenario.ScenarioEngine;
 import org.springframework.context.ApplicationEventPublisher;
@@ -73,6 +74,36 @@ class SatelliteCommandServiceTest {
     }
 
     @Test
+    void powerCommandTogglesBetweenBatteryAndFuelAndSkipsAnEmptySource() {
+        Satellite satellite = new Satellite();
+        satellite.setBatteryLevel(80.0);
+        satellite.setFuelLevel(60.0);
+        satellite.setSimulationSession(session);
+        when(repository.findById(7L)).thenReturn(Optional.of(satellite));
+        when(repository.save(satellite)).thenReturn(satellite);
+        when(session.getId()).thenReturn(sessionId);
+
+        assertEquals(PowerSource.FUEL, service.togglePowerSource(sessionId, 7L).orElseThrow().getActivePowerSource());
+        assertEquals(PowerSource.BATTERY, service.togglePowerSource(sessionId, 7L).orElseThrow().getActivePowerSource());
+
+        satellite.setFuelLevel(0.0);
+        assertEquals(PowerSource.BATTERY, service.togglePowerSource(sessionId, 7L).orElseThrow().getActivePowerSource());
+    }
+
+    @Test
+    void depletedBatteryAutomaticallySelectsFuel() {
+        Satellite satellite = new Satellite();
+        satellite.setBatteryLevel(0.0);
+        satellite.setFuelLevel(40.0);
+        satellite.setSimulationSession(session);
+        when(repository.findById(7L)).thenReturn(Optional.of(satellite));
+        when(repository.save(satellite)).thenReturn(satellite);
+        when(session.getId()).thenReturn(sessionId);
+
+        assertEquals(PowerSource.FUEL, service.togglePowerSource(sessionId, 7L).orElseThrow().getActivePowerSource());
+    }
+
+    @Test
     void alreadyReleasedPayloadIsNotSeparatedTwice() {
         Satellite satellite = new Satellite();
         satellite.setPayloadDeployed(true);
@@ -96,6 +127,7 @@ class SatelliteCommandServiceTest {
         assertTrue(service.changeTemperature(sessionId, 99L, 1.0).isEmpty());
         assertTrue(service.deployPayload(sessionId, 99L).isEmpty());
         assertTrue(service.toggleSolarPanels(sessionId, 99L).isEmpty());
+        assertTrue(service.togglePowerSource(sessionId, 99L).isEmpty());
         verify(repository, never()).save(any());
     }
 

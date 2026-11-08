@@ -1,6 +1,7 @@
 package com.astra.service;
 
 import com.astra.model.Satellite;
+import com.astra.model.PowerSource;
 import com.astra.repository.SatelliteRepository;
 import com.astra.service.scenario.MissionAction;
 import com.astra.service.scenario.ScenarioEngine;
@@ -76,8 +77,56 @@ public class SatelliteCommandService {
         return findSatelliteInSession(satelliteId, sessionId)
                 .map(satellite -> {
                     satellite.setBatteryLevel(batteryLevel);
+                    ensureAvailablePowerSource(satellite);
                     return satelliteRepository.save(satellite);
                 });
+    }
+
+    public Optional<Satellite> togglePowerSource(UUID sessionId, Long satelliteId) {
+        return findSatelliteInSession(satelliteId, sessionId)
+                .map(satellite -> {
+                    initializePowerState(satellite);
+                    PowerSource requestedSource = satellite.getActivePowerSource() == PowerSource.BATTERY
+                            ? PowerSource.FUEL
+                            : PowerSource.BATTERY;
+                    if (remainingPower(satellite, requestedSource) > 0.0) {
+                        satellite.setActivePowerSource(requestedSource);
+                    }
+                    ensureAvailablePowerSource(satellite);
+                    return satelliteRepository.save(satellite);
+                });
+    }
+
+    static void initializePowerState(Satellite satellite) {
+        if (satellite.getBatteryLevel() == null) {
+            satellite.setBatteryLevel(100.0);
+        }
+        if (satellite.getFuelLevel() == null) {
+            satellite.setFuelLevel(100.0);
+        }
+        if (satellite.getActivePowerSource() == null) {
+            satellite.setActivePowerSource(PowerSource.BATTERY);
+        }
+        ensureAvailablePowerSource(satellite);
+    }
+
+    static void ensureAvailablePowerSource(Satellite satellite) {
+        PowerSource activeSource = satellite.getActivePowerSource();
+        if (activeSource == null) {
+            activeSource = PowerSource.BATTERY;
+        }
+        if (remainingPower(satellite, activeSource) <= 0.0) {
+            PowerSource backupSource = activeSource == PowerSource.BATTERY ? PowerSource.FUEL : PowerSource.BATTERY;
+            if (remainingPower(satellite, backupSource) > 0.0) {
+                activeSource = backupSource;
+            }
+        }
+        satellite.setActivePowerSource(activeSource);
+    }
+
+    private static double remainingPower(Satellite satellite, PowerSource source) {
+        Double level = source == PowerSource.BATTERY ? satellite.getBatteryLevel() : satellite.getFuelLevel();
+        return level == null || !Double.isFinite(level) ? 0.0 : level;
     }
 
     public Optional<Satellite> changeTemperature(UUID sessionId, Long satelliteId, Double temperature) {

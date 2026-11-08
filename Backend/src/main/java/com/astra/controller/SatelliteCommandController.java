@@ -127,6 +127,22 @@ public class SatelliteCommandController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
+    @PutMapping("/divert-power")
+    public ResponseEntity<?> divertPower(
+            Authentication authentication,
+            @PathVariable Long satelliteId,
+            @RequestParam Long groundStationId
+    ) {
+        UUID sessionId = requireSessionId(authentication);
+        if (!passPredictionService.isSatelliteVisible(
+                satelliteId, groundStationId, orbitalSimulationService.getSimulationInstant(satelliteId))) {
+            return ResponseEntity.badRequest().body("Command Failed: Satellite is out of range.");
+        }
+        return satelliteCommandService.togglePowerSource(sessionId, satelliteId)
+                .map(ResponseEntity::ok)
+                .orElse(ResponseEntity.notFound().build());
+    }
+
     private UUID requireSessionId(Authentication authentication) {
         if (authentication == null || !authentication.isAuthenticated()) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication is required");

@@ -2,6 +2,7 @@ package com.astra.service;
 
 import com.astra.config.OrekitConfig;
 import com.astra.model.Satellite;
+import com.astra.model.PowerSource;
 import com.astra.repository.SatelliteRepository;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -24,6 +25,33 @@ class OrbitalSimulationServiceTest {
     @BeforeAll
     static void loadOrekit() {
         new OrekitConfig().initializeOrekit();
+    }
+
+    @Test
+    void activePowerSourceDepletesAndAutomaticallyFallsBackAtZero() {
+        SatelliteRepository repository = mock(SatelliteRepository.class);
+        Satellite satellite = satellite(31L, false);
+        satellite.setBatteryLevel(0.005);
+        satellite.setFuelLevel(50.0);
+        when(repository.findById(31L)).thenReturn(Optional.of(satellite));
+        when(repository.save(any(Satellite.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        OrbitalSimulationService service = new OrbitalSimulationService(repository);
+
+        service.initializeSatellite(satellite);
+        service.propagateSatellite(31L, 1.0);
+        assertAll(
+                () -> assertEquals(0.0, satellite.getBatteryLevel()),
+                () -> assertEquals(PowerSource.FUEL, satellite.getActivePowerSource()));
+
+        service.propagateSatellite(31L, 100.0);
+        assertEquals(49.0, satellite.getFuelLevel(), 1e-9);
+
+        satellite.setBatteryLevel(30.0);
+        satellite.setFuelLevel(0.005);
+        service.propagateSatellite(31L, 1.0);
+        assertAll(
+                () -> assertEquals(0.0, satellite.getFuelLevel()),
+                () -> assertEquals(PowerSource.BATTERY, satellite.getActivePowerSource()));
     }
 
     @Test

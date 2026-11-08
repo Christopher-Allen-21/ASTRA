@@ -2,6 +2,7 @@ package com.astra.service;
 
 import com.astra.model.GroundStation;
 import com.astra.model.OrbitPathType;
+import com.astra.model.PowerSource;
 import com.astra.model.Satellite;
 import com.astra.repository.SatelliteRepository;
 import com.astra.dto.OrbitPathPoint;
@@ -44,6 +45,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class OrbitalSimulationService {
+    static final double POWER_DRAIN_PERCENT_PER_SIMULATION_SECOND = 0.01;
     private static final int MIN_ORBIT_PATH_SEGMENTS = 360;
     private static final int MAX_ORBIT_PATH_SEGMENTS = 720;
     static final double LAUNCH_ASCENT_SECONDS = 120.0; // simulation seconds from liftoff to orbit insertion
@@ -87,6 +89,7 @@ public class OrbitalSimulationService {
 
     public void initializeSatellite(Satellite satellite) {
 
+        SatelliteCommandService.initializePowerState(satellite);
         validateOrbitalElements(satellite);
 
         Frame inertialFrame = FramesFactory.getEME2000();
@@ -435,6 +438,11 @@ public class OrbitalSimulationService {
             currentDate = simulationDates.get(satelliteId);
         }
 
+        SatelliteCommandService.initializePowerState(satellite);
+        if (Double.isFinite(seconds) && seconds > 0.0) {
+            drainActivePowerSource(satellite, seconds);
+        }
+
         boolean panelsDeployed = Boolean.TRUE.equals(satellite.getSolarPanelsDeployed());
         if (!Boolean.valueOf(panelsDeployed).equals(configuredPanelStates.get(satelliteId))) {
             SpacecraftState currentState = propagator.propagate(currentDate);
@@ -464,6 +472,16 @@ public class OrbitalSimulationService {
         orbitPaths.put(satelliteId, calculateOrbitPath(propagator, nextDate));
 
         return satellite;
+    }
+
+    private void drainActivePowerSource(Satellite satellite, double seconds) {
+        double drain = seconds * POWER_DRAIN_PERCENT_PER_SIMULATION_SECOND;
+        if (satellite.getActivePowerSource() == PowerSource.FUEL) {
+            satellite.setFuelLevel(Math.max(0.0, satellite.getFuelLevel() - drain));
+        } else {
+            satellite.setBatteryLevel(Math.max(0.0, satellite.getBatteryLevel() - drain));
+        }
+        SatelliteCommandService.ensureAvailablePowerSource(satellite);
     }
 
     private void updateSatelliteState(Satellite satellite, Propagator propagator, AbsoluteDate date) {

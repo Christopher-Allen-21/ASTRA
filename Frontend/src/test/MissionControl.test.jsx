@@ -59,6 +59,8 @@ const mockSatellites = [
         "altitude": 560127.1773544678,
         "argumentOfPerigee": 90.0,
         "batteryLevel": 100.0,
+        "fuelLevel": 100.0,
+        "activePowerSource": "BATTERY",
         "eccentricity": 1.0E-4,
         "id": 6,
         "inclination": 53.2,
@@ -181,6 +183,12 @@ describe("App Component - Astra Mission Control", () => {
           json: () => Promise.resolve({ id: 6, solarPanelsDeployed: mockPanelsDeployed })
         });
       }
+      if (url.includes("/commands/divert-power?groundStationId=1")) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ id: 6, activePowerSource: "FUEL", fuelLevel: 100 })
+        });
+      }
       if (url.includes("/commands/deploy-payload?groundStationId=1")) {
         return Promise.resolve({
           ok: true,
@@ -209,6 +217,20 @@ describe("App Component - Astra Mission Control", () => {
     
     expect(global.fetch).toHaveBeenCalledWith(expect.stringContaining("/api/simulation/speed"),
       expect.objectContaining({ method: "PUT", body: JSON.stringify({ speedMultiplier: 10 }) }));
+  });
+
+  test("Divert Power switches the selected satellite to fuel", async () => {
+    renderMissionControl();
+
+    const divertPowerButton = await screen.findByRole("button", { name: "DIVERT POWER" });
+    await waitFor(() => expect(divertPowerButton).toBeEnabled());
+    fireEvent.click(divertPowerButton);
+
+    await waitFor(() => expect(screen.getByText("FUEL")).toBeInTheDocument());
+    expect(global.fetch).toHaveBeenCalledWith(
+      expect.stringContaining("/api/satellites/6/commands/divert-power?groundStationId=1"),
+      expect.objectContaining({ method: "PUT" })
+    );
   });
 
   test("Failed speed commands show an error and preserve the confirmed speed", async () => {

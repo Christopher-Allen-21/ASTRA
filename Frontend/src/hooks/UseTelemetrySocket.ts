@@ -16,6 +16,8 @@ export interface OrbitalTelemetry {
   velocity: number;
   temperature: number;
   batteryLevel: number;
+  fuelLevel: number;
+  activePowerSource: "BATTERY" | "FUEL";
   orbitPath: OrbitPathPoint[];
 }
 

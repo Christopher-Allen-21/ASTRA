@@ -5,6 +5,7 @@ import java.util.List;
 import com.astra.model.Satellite;
 import com.astra.model.OrbitAltitudeType;
 import com.astra.model.OrbitPathType;
+import com.astra.model.PowerSource;
 
 public record OrbitalTelemetry(
     Long id,
@@ -24,6 +25,8 @@ public record OrbitalTelemetry(
     Double velocity, // m/s (speed)
     Double temperature, // Celsius
     Double batteryLevel, // percent
+    Double fuelLevel, // percent
+    PowerSource activePowerSource,
     Boolean payloadDeployed,
     Boolean solarPanelsDeployed,
     List<OrbitPathPoint> orbitPath) {
@@ -51,6 +54,8 @@ public record OrbitalTelemetry(
                 satellite.getVelocity(), 
                 satellite.getTemperature(), 
                 satellite.getBatteryLevel(),
+                satellite.getFuelLevel(),
+                satellite.getActivePowerSource(),
                 satellite.getPayloadDeployed(),
                 satellite.getSolarPanelsDeployed(),
                 List.copyOf(orbitPath)

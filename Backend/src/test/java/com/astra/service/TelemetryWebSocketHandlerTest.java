@@ -64,6 +64,8 @@ class TelemetryWebSocketHandlerTest {
             assertEquals(7L, json.get("satellites").get(0).get("id").asLong());
             assertEquals(42.0, json.get("satellites").get(0).get("latitude").asDouble());
             assertEquals(18.5, json.get("satellites").get(0).get("temperature").asDouble());
+            assertEquals(100.0, json.get("satellites").get(0).get("fuelLevel").asDouble());
+            assertEquals("BATTERY", json.get("satellites").get(0).get("activePowerSource").asText());
             assertEquals("Test satellite", json.get("satellites").get(0).get("name").asText());
             assertEquals(100.0, json.get("satellites").get(0).get("mass").asDouble());
             assertEquals(6778137.0, json.get("satellites").get(0).get("semiMajorAxis").asDouble());
@@ -76,7 +78,8 @@ class TelemetryWebSocketHandlerTest {
             assertEquals(java.util.Set.of("id", "name", "mass", "orbitAltitudeType", "orbitPathType",
                     "semiMajorAxis", "eccentricity", "inclination", "argumentOfPerigee", "raan",
                     "meanAnomaly", "latitude", "longitude", "altitude", "velocity", "temperature",
-                    "batteryLevel", "payloadDeployed", "solarPanelsDeployed", "orbitPath"), fields);
+                    "batteryLevel", "fuelLevel", "activePowerSource", "payloadDeployed",
+                    "solarPanelsDeployed", "orbitPath"), fields);
         } finally {
             handler.shutdown();
         }

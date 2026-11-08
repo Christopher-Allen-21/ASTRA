@@ -793,6 +793,29 @@ function Main() {
     }
   };
 
+  const divertPower = async () => {
+    if (!selectedSatelliteId || !selectedGroundStationId) return;
+
+    try {
+      const response = await authFetch(apiUrl + `/api/satellites/${selectedSatelliteId}/commands/divert-power?groundStationId=${selectedGroundStationId}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" }
+      });
+
+      if (!response.ok) {
+        const details = (await response.text()).trim();
+        throw new Error(details || `Failed to divert power (${response.status})`);
+      }
+
+      const data = await response.json();
+      setSatelliteData((current) => current.map((satellite) =>
+        satellite.id === data.id ? { ...satellite, ...data } : satellite
+      ));
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : "Failed to divert power.");
+    }
+  };
+
   const releasePayload = async () => {
     if (payloadDeployed) {
       window.alert("Payload has already been released.");
@@ -967,8 +990,8 @@ function Main() {
         <div className="flex w-full flex-wrap items-center justify-center gap-1 sm:justify-end sm:gap-2 xl:w-auto xl:flex-nowrap xl:justify-end xl:gap-4">
           <button onClick={toggleSolarPanels} className="shrink-0 rounded border border-slate-600 bg-slate-800 px-2 py-2 text-[10px] font-bold tracking-wider transition-colors hover:bg-slate-700 sm:px-4 sm:text-xs">TOGGLE SOLAR PANELS</button>
           <button onClick={releasePayload} className="shrink-0 rounded border border-slate-600 bg-slate-800 px-2 py-2 text-[10px] font-bold tracking-wider transition-colors hover:bg-slate-700 sm:px-4 sm:text-xs">RELEASE PAYLOAD</button>
-          <button className="shrink-0 rounded border border-slate-600 bg-slate-800 px-2 py-2 text-[10px] font-bold tracking-wider transition-colors hover:bg-slate-700 sm:px-4 sm:text-xs">IMPLEMENT BURN</button>
-          <button className="shrink-0 rounded border border-slate-600 bg-slate-800 px-2 py-2 text-[10px] font-bold tracking-wider transition-colors hover:bg-slate-700 sm:px-4 sm:text-xs">DIVERT POWER</button>
+          {/* <button className="shrink-0 rounded border border-slate-600 bg-slate-800 px-2 py-2 text-[10px] font-bold tracking-wider transition-colors hover:bg-slate-700 sm:px-4 sm:text-xs">IMPLEMENT BURN</button> */}
+          <button onClick={divertPower} disabled={!selectedSatelliteId || !selectedGroundStationId} className="shrink-0 rounded border border-slate-600 bg-slate-800 px-2 py-2 text-[10px] font-bold tracking-wider transition-colors hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50 sm:px-4 sm:text-xs">DIVERT POWER</button>
           
           {/* SETTINGS MENU (opening it also pauses the simulation) */}
           <>
@@ -1170,31 +1193,32 @@ function Main() {
                 <div className="flex items-center gap-3 w-full">
                   <span className="w-20 shrink-0 text-slate-400 font-medium">BATTERY:</span>
                   <div className="relative flex-1 bg-slate-500 rounded-full h-5 overflow-hidden">
-                    <div className="bg-green-400 h-full rounded-full" style={{ width: (activeData.batteryLevel ?? 0) + '%' }}></div>
-                    <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-white drop-shadow-md">{activeData.batteryLevel ?? 0}%</span>
+                    <div className="bg-green-400 h-full rounded-full" style={{ width: `${activeData.batteryLevel?.toFixed(1) ?? 100}%` }}></div>
+                    <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-white drop-shadow-md">{formatNumber(activeData.batteryLevel ?? 100, 1)}%</span>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-3 w-full">
                   <span className="w-20 shrink-0 text-slate-400 font-medium">FUEL:</span>
                   <div className="relative flex-1 bg-slate-500 rounded-full h-5 overflow-hidden">
-                    <div className="bg-green-400 h-full rounded-full" style={{ width: '95%' }}></div>
-                    <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-white drop-shadow-md">95%</span>
+                    <div className="bg-green-400 h-full rounded-full" style={{ width: `${activeData.fuelLevel?.toFixed(1) ?? 100}%` }}></div>
+                    <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-white drop-shadow-md">{formatNumber(activeData.fuelLevel ?? 100, 1)}%</span>
                   </div>
+                </div>
+                {/* DIAGNOSTICS SECTION */}
+                <div className="pointer-events-none">
+                  <h2 className="text-sm font-bold tracking-widest text-slate-200 border-b border-slate-700 pb-2 mb-3">DIAGNOSTICS</h2>
+                  <ul className="flex flex-col gap-2 font-mono text-xs text-slate-300">
+                    <li>&gt; Solar Array: <span id="solar-panel-status" className={solarPanelsDeployed ? "text-green-400" : "text-yellow-400"}>{solarPanelsDeployed ? "DEPLOYED" : "RETRACTED"}</span></li>
+                    <li>&gt; Payload: <span className={payloadDeployed ? "text-green-400" : "text-yellow-400"}>{payloadDeployed ? "RELEASED" : "SECURED"}</span></li>
+                    <li>&gt; Power Source: <span className={activeData.activePowerSource === "FUEL" ? "text-amber-400" : "text-yellow-300"}>{activeData.activePowerSource ?? "BATTERY"}</span></li>
+                  </ul>
                 </div>
               </div>
             );
           })()}
         </div>
 
-        {/* DIAGNOSTICS SECTION */}
-        <div className="pointer-events-none">
-          <h2 className="text-sm font-bold tracking-widest text-slate-200 border-b border-slate-700 pb-2 mb-3">DIAGNOSTICS</h2>
-          <ul className="flex flex-col gap-2 font-mono text-xs text-slate-300">
-            <li>&gt; Solar Array: <span id="solar-panel-status" className={solarPanelsDeployed ? "text-green-400" : "text-yellow-400"}>{solarPanelsDeployed ? "DEPLOYED" : "RETRACTED"}</span></li>
-            <li>&gt; Payload: <span className={payloadDeployed ? "text-green-400" : "text-yellow-400"}>{payloadDeployed ? "RELEASED" : "SECURED"}</span></li>
-          </ul>
-        </div>
 
       </div>
     </div>

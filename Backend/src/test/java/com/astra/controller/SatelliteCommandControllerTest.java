@@ -55,6 +55,24 @@ class SatelliteCommandControllerTest {
     }
 
     @Test
+    void divertPowerRequiresContactAndReturnsUpdatedSatellite() throws Exception {
+        Satellite satellite = new Satellite();
+        satellite.setId(1L);
+        satellite.setFuelLevel(75.0);
+        satellite.setActivePowerSource(com.astra.model.PowerSource.FUEL);
+        when(predictions.isSatelliteVisible(1L, 2L, null)).thenReturn(true);
+        when(service.togglePowerSource(sessionId, 1L)).thenReturn(Optional.of(satellite));
+
+        mvc().perform(put("/api/satellites/1/commands/divert-power").principal(authentication)
+                        .param("groundStationId", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.activePowerSource").value("FUEL"))
+                .andExpect(jsonPath("$.fuelLevel").value(75.0));
+
+        verify(service).togglePowerSource(sessionId, 1L);
+    }
+
+    @Test
     void missingOrMalformedTemperatureReturns400WithoutCallingService() throws Exception {
         var mvc = mvc();
         mvc.perform(put("/api/satellites/1/commands/temperature").principal(authentication)).andExpect(status().isBadRequest());

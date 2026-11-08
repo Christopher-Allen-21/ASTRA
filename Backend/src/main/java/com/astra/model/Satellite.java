@@ -75,6 +75,9 @@ public class Satellite {
     private Boolean payloadDeployed = false;
     private Boolean solarPanelsDeployed = false;
     private Double temperature; // degrees Celsius
-    private Double batteryLevel; // percentage
+    private Double batteryLevel = 100.0; // percentage
+    private Double fuelLevel = 100.0; // percentage
+    @Enumerated(EnumType.STRING)
+    private PowerSource activePowerSource = PowerSource.BATTERY;
 
 }
