@@ -48,7 +48,7 @@ public class PassPredictionService {
     // Ground stations can command a satellite whenever it is above their horizon
     private static final double MIN_ELEVATION_DEGREES = 0.0;
 
-    @Transactional
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void deleteWindowsForSession(UUID sessionId) {
         contactWindowRepository.deleteBySimulationSessionId(sessionId);
     }

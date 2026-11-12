@@ -52,7 +52,12 @@ public class MissionRun {
     private Set<Long> triggeredEventIds = new HashSet<>();
 
     public MissionRun(Long satelliteId, Scenario scenario) {
+        this(satelliteId, null, scenario);
+    }
+
+    public MissionRun(Long satelliteId, User user, Scenario scenario) {
         this.satelliteId = satelliteId;
+        this.user = user;
         this.scenario = scenario;
     }
 }

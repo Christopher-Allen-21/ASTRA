@@ -8,6 +8,7 @@ import com.astra.model.ScenarioEvent;
 import com.astra.model.ScenarioEventType;
 import com.astra.model.ScenarioObjective;
 import com.astra.model.ScenarioObjectiveType;
+import com.astra.model.User;
 import com.astra.repository.MissionRunRepository;
 import com.astra.repository.SatelliteRepository;
 import org.springframework.stereotype.Service;
@@ -64,7 +65,8 @@ public class ScenarioEngine {
     }
 
     public synchronized MissionRun startMission(Satellite satellite, Scenario scenario) {
-        return missionRunRepository.save(new MissionRun(satellite.getId(), scenario));
+        User user = satellite.getSimulationSession() == null ? null : satellite.getSimulationSession().getUser();
+        return missionRunRepository.save(new MissionRun(satellite.getId(), user, scenario));
     }
 
     public Optional<MissionRun> getMission(Long satelliteId) {
