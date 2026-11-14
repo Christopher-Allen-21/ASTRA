@@ -136,7 +136,7 @@ public class ScenarioService {
         }
         if (missionRunRepository.existsByScenarioId(id)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Scenario " + id + " is in use by a satellite; delete the satellite first");
+                    "Scenario " + id + " cannot be deleted while mission history refers to it");
         }
         scenarioRepository.deleteById(id);
         return true;

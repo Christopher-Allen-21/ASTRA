@@ -11,9 +11,12 @@ import com.astra.model.ScenarioObjectiveType;
 import com.astra.model.User;
 import com.astra.repository.MissionRunRepository;
 import com.astra.repository.SatelliteRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
@@ -33,15 +36,32 @@ public class ScenarioEngine {
     private final Map<ScenarioEventType, ScenarioEventHandler> eventHandlers = new EnumMap<>(ScenarioEventType.class);
     private final Map<ScenarioObjectiveType, ScenarioObjectiveHandler> objectiveHandlers =
             new EnumMap<>(ScenarioObjectiveType.class);
+    private final int timeLimitSeconds;
 
+    @Autowired
     public ScenarioEngine(MissionRunRepository missionRunRepository, SatelliteRepository satelliteRepository,
             ScenarioTriggers triggers, List<ScenarioEventHandler> eventHandlers,
-            List<ScenarioObjectiveHandler> objectiveHandlers) {
+            List<ScenarioObjectiveHandler> objectiveHandlers,
+            @Value("${astra.scenario.time-limit-seconds:600}") int timeLimitSeconds) {
         this.missionRunRepository = missionRunRepository;
         this.satelliteRepository = satelliteRepository;
         this.triggers = triggers;
         eventHandlers.forEach(handler -> this.eventHandlers.put(handler.type(), handler));
         objectiveHandlers.forEach(handler -> this.objectiveHandlers.put(handler.type(), handler));
+        if (timeLimitSeconds <= 0) {
+            throw new IllegalArgumentException("astra.scenario.time-limit-seconds must be positive");
+        }
+        this.timeLimitSeconds = timeLimitSeconds;
+    }
+
+    public ScenarioEngine(MissionRunRepository missionRunRepository, SatelliteRepository satelliteRepository,
+            ScenarioTriggers triggers, List<ScenarioEventHandler> eventHandlers,
+            List<ScenarioObjectiveHandler> objectiveHandlers) {
+        this(missionRunRepository, satelliteRepository, triggers, eventHandlers, objectiveHandlers, 600);
+    }
+
+    public int getTimeLimitSeconds() {
+        return timeLimitSeconds;
     }
 
     public ScenarioEventHandler eventHandler(ScenarioEventType type) {
@@ -75,16 +95,27 @@ public class ScenarioEngine {
 
     @Transactional
     public synchronized void removeMission(Long satelliteId) {
-        missionRunRepository.deleteBySatelliteId(satelliteId);
+        missionRunRepository.findBySatelliteId(satelliteId).ifPresent(run -> {
+            if (run.getStatus() == MissionStatus.IN_PROGRESS) {
+                missionRunRepository.delete(run);
+            }
+        });
     }
 
     // Advances the mission clock, fires due events, then evaluates objectives
+    @Transactional
     public synchronized void onTick(Satellite satellite, double elapsedSeconds) {
-        Optional<MissionRun> activeRun = activeRun(satellite);
-        if (activeRun.isEmpty()) {
+        Optional<MissionRun> activeRunOpt = activeRun(satellite);
+        if (activeRunOpt.isEmpty()) {
             return;
         }
-        MissionRun run = activeRun.get();
+
+        MissionRun run = activeRunOpt.get();
+        if (run.getStatus() != MissionStatus.IN_PROGRESS) {
+            return;
+        }
+
+        // Advance the mission clock by the provided simulation delta.
         run.setElapsedSeconds(run.getElapsedSeconds() + elapsedSeconds);
 
         boolean satelliteChanged = false;
@@ -102,13 +133,31 @@ public class ScenarioEngine {
         }
 
         evaluateObjectives(run, satellite, MissionAction.TICK);
+
+        // Deadline handling: once the configured (simulation) time limit is reached, a still-running
+        // mission is marked failed. Events/objectives for this tick are evaluated first above.
+        if (run.getStatus() == MissionStatus.IN_PROGRESS && run.getElapsedSeconds() >= timeLimitSeconds) {
+            run.setStatus(MissionStatus.FAILED);
+        }
+
+        finalizeRun(run);
         missionRunRepository.save(run);
     }
 
     // Lets objectives react to a user command, using the satellite's state at the moment of the command
+    @Transactional
     public synchronized void onAction(Satellite satellite, MissionAction action) {
         activeRun(satellite).ifPresent(run -> {
+            if (run.getStatus() != MissionStatus.IN_PROGRESS) {
+                return;
+            }
             evaluateObjectives(run, satellite, action);
+
+            if (run.getStatus() == MissionStatus.IN_PROGRESS && run.getElapsedSeconds() >= timeLimitSeconds) {
+                run.setStatus(MissionStatus.FAILED);
+            }
+
+            finalizeRun(run);
             missionRunRepository.save(run);
         });
     }
@@ -123,6 +172,9 @@ public class ScenarioEngine {
      * DEPLOY_PAYLOAD objectives. Objectives only fail when the action completed none of them.
      */
     private void evaluateObjectives(MissionRun run, Satellite satellite, MissionAction action) {
+        if (run.getStatus() != MissionStatus.IN_PROGRESS) {
+            return;
+        }
         List<ScenarioObjective> failed = new ArrayList<>();
         for (ScenarioObjective objective : pendingObjectives(run)) {
             ObjectiveResult result = objectiveHandler(objective.getType())
@@ -138,6 +190,7 @@ public class ScenarioEngine {
         }
         failed.forEach(objective -> run.getFailedObjectiveIds().add(objective.getId()));
         updateStatus(run);
+        finalizeRun(run);
     }
 
     private List<ScenarioObjective> pendingObjectives(MissionRun run) {
@@ -148,11 +201,24 @@ public class ScenarioEngine {
     }
 
     private void updateStatus(MissionRun run) {
+        if (run.getStatus() != MissionStatus.IN_PROGRESS) {
+            return;
+        }
         List<ScenarioObjective> objectives = run.getScenario().getObjectives();
         if (!run.getFailedObjectiveIds().isEmpty()) {
             run.setStatus(MissionStatus.FAILED);
         } else if (!objectives.isEmpty() && run.getCompletedObjectiveIds().size() == objectives.size()) {
             run.setStatus(MissionStatus.COMPLETED);
         }
+    }
+
+    private void finalizeRun(MissionRun run) {
+        if (run.getStatus() == MissionStatus.COMPLETED || run.getStatus() == MissionStatus.FAILED) {
+            run.setIsCompleted(true);
+            if (run.getFinishedAt() == null) {
+                run.setFinishedAt(Instant.now());
+            }
+        }
+        run.calculateScore(timeLimitSeconds);
     }
 }
