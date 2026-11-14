@@ -87,21 +87,28 @@ const mockGroundStations = [
         "latitude": 29.551811,
         "longitude": -95.098228,
         "name": "Johnson Space Center"
+    },
+    {
+        "altitude": 0.0,
+        "id": 2,
+        "latitude": 28.5729,
+        "longitude": -80.6490,
+        "name": "Kennedy Space Center"
     }
 ];
 
 const mockScenarios = [
     {
         "id": 1,
-        "name": "Texas Launch: New York Payload Drop",
-        "description": "Launch from Johnson Space Center and deploy the payload over New York City.",
-        "launchSite": mockGroundStations[0],
+        "name": "Kennedy Launch: Atlantic Payload Drop",
+        "description": "Launch from Kennedy Space Center into a LEO EQUATORIAL orbit and deploy the payload over the Atlantic Ocean within the specified range.",
+        "launchSite": mockGroundStations[1],
         "objectives": [
             {
                 "id": 1,
                 "type": "DEPLOY_PAYLOAD",
-                "description": "Deploy the payload within 300 km of New York City",
-                "parameters": { "latitude": 40.7128, "longitude": -74.006, "radiusKm": 300.0 }
+                "description": "Deploy the payload within 300 km of the Atlantic drop zone (26.6°N, 59.8°W) between 450 and 600 km altitude",
+                "parameters": { "latitude": 26.6, "longitude": -59.8, "radiusKm": 300.0, "minAltitude": 450000.0, "maxAltitude": 600000.0 }
             }
         ],
         "events": []
@@ -472,16 +479,16 @@ describe("App Component - Astra Mission Control", () => {
     window.history.replaceState(null, "", "/mission-control?scenario=1");
     renderMissionControl();
 
-    await waitFor(() => expect(screen.getByText("Texas Launch: New York Payload Drop")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("Kennedy Launch: Atlantic Payload Drop")).toBeInTheDocument());
     expect(screen.getByText("NOT LAUNCHED")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText("STARLINK-1001")).toBeInTheDocument());
 
-    fireEvent.click(screen.getByText("LAUNCH FROM JOHNSON SPACE CENTER"));
+    fireEvent.click(screen.getByText("LAUNCH FROM KENNEDY SPACE CENTER"));
 
-    await waitFor(() => expect(screen.getByText("IN PROGRESS")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("Time Remaining:")).toBeInTheDocument());
     const launchCall = global.fetch.mock.calls.find(([url, options]) => url.endsWith("/api/satellites") && options?.method === "POST");
-    expect(JSON.parse(launchCall[1].body)).toMatchObject({ launchSite: "Johnson Space Center", scenarioId: 1 });
-    expect(screen.queryByText("LAUNCH FROM JOHNSON SPACE CENTER")).not.toBeInTheDocument();
+    expect(JSON.parse(launchCall[1].body)).toMatchObject({ launchSite: "Kennedy Space Center", scenarioId: 1 });
+    expect(screen.queryByText("LAUNCH FROM KENNEDY SPACE CENTER")).not.toBeInTheDocument();
   });
 
   test("Free play does not load a scenario", async () => {

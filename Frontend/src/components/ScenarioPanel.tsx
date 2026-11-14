@@ -108,7 +108,12 @@ export default function ScenarioPanel({ scenario, mission, satellite, launching,
         <div className="flex items-center justify-between border-b border-slate-700 pb-2 mb-3">
           <h2 className="text-xs font-bold tracking-widest text-slate-400">MISSION BRIEFING</h2>
           <span className={`px-2 py-0.5 border rounded text-[10px] font-bold tracking-wider ${statusStyles[status]}`}>
-            {status === "IN_PROGRESS" ? `Time Remaining: ${formatElapsed(remainingSeconds)}` : status.replace("_", " ")}
+            {status === "IN_PROGRESS" ? (
+              <>
+                <span>Time Remaining:</span>{" "}
+                <span>{formatElapsed(remainingSeconds)}</span>
+              </>
+            ) : status.replace("_", " ")}
           </span>
         </div>
         <h3 className="text-sm font-bold text-blue-300">{scenario.name}</h3>
