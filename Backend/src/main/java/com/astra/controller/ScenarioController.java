@@ -39,13 +39,6 @@ public class ScenarioController {
                 .orElse(ResponseEntity.notFound().build());
     }
 
-    @GetMapping("/scenarios/{id}/debrief")
-    public ResponseEntity<MissionDebriefResponse> getScenarioDebrief(Authentication authentication, @PathVariable UUID sessionId) {
-        return missionDebriefService.getMissionDebrief(sessionId, (UUID) authentication.getPrincipal())
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
-    }
-
     @PostMapping("/scenarios")
     public ResponseEntity<Scenario> createScenario(@RequestBody CreateScenarioRequest request) {
 

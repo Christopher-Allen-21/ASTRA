@@ -71,12 +71,13 @@ function getOffNadirAngle(satellitePosition: Cartesian3): number {
 function Main() {
   const apiUrl = API_URL;
   const wsUrl = WS_URL;
-  const { setActiveSession, logout, authFetch: authenticatedFetch } = useAuth();
+  const { activeSessionId, setActiveSession, logout, authFetch: authenticatedFetch } = useAuth();
 
   const [simulationSpeed, setSimulationSpeed] = useState<number | null>(null);
   const [speedPending, setSpeedPending] = useState(false);
   const [speedError, setSpeedError] = useState("");
   const speedRequestPending = useRef(false);
+  const debriefNavigated = useRef(false);
 
   const [isPaused, setIsPaused] = useState(false);
   const [pauseLoading, setPauseLoading] = useState(false);
@@ -410,6 +411,22 @@ function Main() {
     const timer = setInterval(() => fetchMission(missionSatelliteId), MISSION_POLL_INTERVAL_MS);
     return () => clearInterval(timer);
   }, [apiUrl, missionSatelliteId, missionFinished]);
+
+  useEffect(() => {
+    if (!missionFinished || debriefNavigated.current) return;
+    debriefNavigated.current = true;
+    (async () => {
+      try {
+        await authenticatedFetch(`${apiUrl}/api/simulation/sessions/end`, { method: "POST" });
+      } catch (error) {
+        console.error("Failed to end simulation session", error);
+      }
+      const sessionId = activeSessionId || localStorage.getItem("astra_session_id");
+      setActiveSession(null, null);
+      const target = sessionId ? `/debrief?sessionId=${encodeURIComponent(sessionId)}` : "/debrief";
+      window.location.assign(target);
+    })();
+  }, [missionFinished, apiUrl, activeSessionId, authenticatedFetch, setActiveSession]);
 
   // Select the scenario satellite once its first telemetry arrives and its entity exists
   useEffect(() => {

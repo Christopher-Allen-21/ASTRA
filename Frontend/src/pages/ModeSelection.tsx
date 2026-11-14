@@ -75,6 +75,11 @@ export default function ModeSelection() {
             );
           })}
         </div>
+        <div className="mx-auto mt-8 w-full max-w-2xl">
+          <a href="/leaderboard" className="flex min-h-12 items-center justify-center rounded border border-slate-600 bg-slate-800 px-6 py-6 text-lg font-bold text-slate-100 transition-colors hover:border-slate-500 hover:bg-slate-700 disabled:cursor-wait disabled:opacity-60 sm:text-xl">
+            LEADERBOARD
+          </a>
+        </div>
         {error && <p className="mx-auto mt-6 max-w-xl rounded-md border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-400" role="alert">{error}</p>}
       </div>
     </main>

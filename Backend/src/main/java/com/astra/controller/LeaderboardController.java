@@ -1,9 +1,12 @@
 package com.astra.controller;
 
-import com.astra.dto.ContactStatusDTO;
-import com.astra.service.PassPredictionService;
+import com.astra.dto.LeaderboardRowResponse;
+import com.astra.service.LeaderboardService;
+
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api")
@@ -16,8 +19,9 @@ public class LeaderboardController {
     }
 
     @GetMapping("/leaderboard")
-    public ResponseEntity<List<LeaderboardEntry>> getLeaderboard(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "25") int size) {
-        List<LeaderboardEntry> leaderboard = leaderboardService.getLeaderboard();
-        return ResponseEntity.ok(leaderboard);
+    public ResponseEntity<List<LeaderboardRowResponse>> getLeaderboard(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "25") int size) {
+        return ResponseEntity.ok(leaderboardService.getLeaderboard(page, size));
     }
 }

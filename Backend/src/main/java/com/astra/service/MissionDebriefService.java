@@ -1,51 +1,55 @@
 package com.astra.service;
 
-import com.astra.model.GroundStation;
-import com.astra.model.SimulationMode;
+import com.astra.dto.MissionDebriefResponse;
+import com.astra.model.MissionRun;
+import com.astra.model.MissionStatus;
 import com.astra.model.SimulationSession;
-import com.astra.repository.ContactWindowRepository;
-import com.astra.repository.GroundStationRepository;
-import com.astra.repository.SatelliteRepository;
-import com.astra.repository.ScenarioRepository;
-import org.springframework.context.ApplicationEventPublisher;
+import com.astra.repository.MissionRunRepository;
+import com.astra.repository.SimulationSessionRepository;
+import com.astra.repository.UserRepository;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
 @Service
 public class MissionDebriefService {
 
-    private final UserRepository userRepository;
+    private final SimulationSessionRepository simulationSessionRepository;
     private final MissionRunRepository missionRunRepository;
 
-    public MissionDebriefService(UserRepository userRepository, MissionRunRepository missionRunRepository) {
-        this.userRepository = userRepository;
+    public MissionDebriefService(SimulationSessionRepository simulationSessionRepository,
+                                 MissionRunRepository missionRunRepository) {
+        this.simulationSessionRepository = simulationSessionRepository;
         this.missionRunRepository = missionRunRepository;
     }
 
-    public Optional<MissionDebriefResponse> getMissionDebrief(Long sessionId, UUID userId) {
-        Optional<MissionRun> missionRunOpt = missionRunRepository.findBySimulationSession_IdAndUser_Id(sessionId, userId);
-        if (missionRunOpt.isEmpty()) {
+    @Transactional(readOnly = true)
+    public Optional<MissionDebriefResponse> getMissionDebrief(UUID sessionId, String username) {
+        SimulationSession session = simulationSessionRepository.findWithUserById(sessionId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Session not found"));
+        if (session.getUser() == null || !username.equals(session.getUser().getUsername())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not authorized to view this debrief");
+        }
+        MissionRun missionRun = session.getMissionRun();
+        if (missionRun == null) {
             return Optional.empty();
         }
-        MissionRun missionRun = missionRunOpt.get();
-        return Optional.of(
-            new MissionDebriefResponse(
-                missionRun.getSimulationSession().getId(),
+        if (missionRun.getStatus() != MissionStatus.COMPLETED && missionRun.getStatus() != MissionStatus.FAILED) {
+            return Optional.empty();
+        }
+        return Optional.of(new MissionDebriefResponse(
+                session.getId(),
                 missionRun.getId(),
-                missionRun.getStatus(),
+                missionRun.getStatus().name(),
                 missionRun.getElapsedSeconds(),
-                missionRun.getObjectivesCompleted(),
-                missionRun.getObjectivesFailed(),
+                missionRun.getCompletedObjectiveIds().size(),
+                missionRun.getFailedObjectiveIds().size(),
                 missionRun.getScore()
-            )
-        );
+        ));
     }
 }

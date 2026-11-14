@@ -1,17 +1,24 @@
 package com.astra.repository;
+
+import com.astra.dto.LeaderboardRowResponse;
 import com.astra.model.MissionRun;
 
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 @Repository
 public interface MissionRunRepository extends JpaRepository<MissionRun, Long> {
 
     Optional<MissionRun> findBySatelliteId(Long satelliteId);
+    Optional<MissionRun> findBySatelliteIdAndUser_Username(Long satelliteId, String username);
     Optional<MissionRun> findBySatelliteIdAndUser_Id(Long satelliteId, UUID userId);
-    Optional<MissionRun> findBySimulationSession_IdAndUser_Id(UUID sessionId, UUID userId);
+    boolean existsBySatelliteIdAndUser_Username(Long satelliteId, String username);
     boolean existsBySatelliteIdAndUser_Id(Long satelliteId, UUID userId);
     void deleteBySatelliteId(Long satelliteId);
     boolean existsByScenarioId(Long scenarioId);

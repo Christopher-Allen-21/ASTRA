@@ -9,8 +9,10 @@ import com.astra.model.ScenarioEventType;
 import com.astra.model.ScenarioObjective;
 import com.astra.model.ScenarioObjectiveType;
 import com.astra.model.User;
+import com.astra.model.SimulationSession;
 import com.astra.repository.MissionRunRepository;
 import com.astra.repository.SatelliteRepository;
+import com.astra.repository.SimulationSessionRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -32,6 +34,7 @@ public class ScenarioEngine {
 
     private final MissionRunRepository missionRunRepository;
     private final SatelliteRepository satelliteRepository;
+    private final SimulationSessionRepository simulationSessionRepository;
     private final ScenarioTriggers triggers;
     private final Map<ScenarioEventType, ScenarioEventHandler> eventHandlers = new EnumMap<>(ScenarioEventType.class);
     private final Map<ScenarioObjectiveType, ScenarioObjectiveHandler> objectiveHandlers =
@@ -40,11 +43,12 @@ public class ScenarioEngine {
 
     @Autowired
     public ScenarioEngine(MissionRunRepository missionRunRepository, SatelliteRepository satelliteRepository,
-            ScenarioTriggers triggers, List<ScenarioEventHandler> eventHandlers,
-            List<ScenarioObjectiveHandler> objectiveHandlers,
+            SimulationSessionRepository simulationSessionRepository, ScenarioTriggers triggers,
+            List<ScenarioEventHandler> eventHandlers, List<ScenarioObjectiveHandler> objectiveHandlers,
             @Value("${astra.scenario.time-limit-seconds:600}") int timeLimitSeconds) {
         this.missionRunRepository = missionRunRepository;
         this.satelliteRepository = satelliteRepository;
+        this.simulationSessionRepository = simulationSessionRepository;
         this.triggers = triggers;
         eventHandlers.forEach(handler -> this.eventHandlers.put(handler.type(), handler));
         objectiveHandlers.forEach(handler -> this.objectiveHandlers.put(handler.type(), handler));
@@ -57,7 +61,13 @@ public class ScenarioEngine {
     public ScenarioEngine(MissionRunRepository missionRunRepository, SatelliteRepository satelliteRepository,
             ScenarioTriggers triggers, List<ScenarioEventHandler> eventHandlers,
             List<ScenarioObjectiveHandler> objectiveHandlers) {
-        this(missionRunRepository, satelliteRepository, triggers, eventHandlers, objectiveHandlers, 600);
+        this(missionRunRepository, satelliteRepository, null, triggers, eventHandlers, objectiveHandlers, 600);
+    }
+
+    public ScenarioEngine(MissionRunRepository missionRunRepository, SatelliteRepository satelliteRepository,
+            ScenarioTriggers triggers, List<ScenarioEventHandler> eventHandlers,
+            List<ScenarioObjectiveHandler> objectiveHandlers, int timeLimitSeconds) {
+        this(missionRunRepository, satelliteRepository, null, triggers, eventHandlers, objectiveHandlers, timeLimitSeconds);
     }
 
     public int getTimeLimitSeconds() {
@@ -86,7 +96,13 @@ public class ScenarioEngine {
 
     public synchronized MissionRun startMission(Satellite satellite, Scenario scenario) {
         User user = satellite.getSimulationSession() == null ? null : satellite.getSimulationSession().getUser();
-        return missionRunRepository.save(new MissionRun(satellite.getId(), user, scenario));
+        MissionRun run = missionRunRepository.save(new MissionRun(satellite.getId(), user, scenario));
+        SimulationSession session = satellite.getSimulationSession();
+        if (session != null && simulationSessionRepository != null) {
+            session.setMissionRun(run);
+            simulationSessionRepository.save(session);
+        }
+        return run;
     }
 
     public Optional<MissionRun> getMission(Long satelliteId) {
@@ -213,11 +229,15 @@ public class ScenarioEngine {
     }
 
     private void finalizeRun(MissionRun run) {
-        if (run.getStatus() == MissionStatus.COMPLETED || run.getStatus() == MissionStatus.FAILED) {
-            run.setIsCompleted(true);
-            if (run.getFinishedAt() == null) {
-                run.setFinishedAt(Instant.now());
-            }
+        if (run.getStatus() != MissionStatus.COMPLETED && run.getStatus() != MissionStatus.FAILED) {
+            return;
+        }
+        if (Boolean.TRUE.equals(run.getIsCompleted())) {
+            return;
+        }
+        run.setIsCompleted(true);
+        if (run.getFinishedAt() == null) {
+            run.setFinishedAt(Instant.now());
         }
         run.calculateScore(timeLimitSeconds);
     }

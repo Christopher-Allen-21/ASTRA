@@ -1,7 +1,9 @@
 package com.astra.dto;
 
+import java.util.UUID;
+
 public record MissionDebriefResponse(
-    Long sessionId,
+    UUID sessionId,
     Long missionRunId,
     String status,
     double elapsedSeconds,
