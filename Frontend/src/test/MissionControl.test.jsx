@@ -34,6 +34,7 @@ vi.mock("cesium", () => ({
   Color: {
     CYAN: { withAlpha: vi.fn(alpha => ({ alpha })) },
     ORANGE: { withAlpha: vi.fn(alpha => ({ alpha })) },
+    YELLOW: { withAlpha: vi.fn(alpha => ({ alpha })) },
     GRAY: { withAlpha: vi.fn(alpha => ({ alpha })) },
     BLACK: { withAlpha: vi.fn(alpha => ({ alpha })) },
     TRANSPARENT: { withAlpha: vi.fn(alpha => ({ alpha })) }
@@ -481,6 +482,10 @@ describe("App Component - Astra Mission Control", () => {
 
     await waitFor(() => expect(screen.getByText("Kennedy Launch: Atlantic Payload Drop")).toBeInTheDocument());
     expect(screen.getByText("NOT LAUNCHED")).toBeInTheDocument();
+    const scenarioSelect = screen.getByLabelText("SELECT SCENARIO");
+    expect(scenarioSelect).toHaveValue("1");
+    expect(scenarioSelect.querySelectorAll("option")).toHaveLength(1);
+    expect(screen.getByRole("option", { name: "Scenario #1: Kennedy Launch: Atlantic Payload Drop" })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText("STARLINK-1001")).toBeInTheDocument());
 
     fireEvent.click(screen.getByText("LAUNCH FROM KENNEDY SPACE CENTER"));
@@ -489,6 +494,7 @@ describe("App Component - Astra Mission Control", () => {
     const launchCall = global.fetch.mock.calls.find(([url, options]) => url.endsWith("/api/satellites") && options?.method === "POST");
     expect(JSON.parse(launchCall[1].body)).toMatchObject({ launchSite: "Kennedy Space Center", scenarioId: 1 });
     expect(screen.queryByText("LAUNCH FROM KENNEDY SPACE CENTER")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("SELECT SCENARIO")).toBeDisabled();
   });
 
   test("Free play does not load a scenario", async () => {

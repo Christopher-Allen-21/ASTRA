@@ -10,7 +10,7 @@ interface ModeOption {
 
 const modeOptions: ModeOption[] = [
   { label: "FREE PLAY", mode: "FREE_PLAY", destination: "/mission-control?scenario=freeplay" },
-  { label: "SCENARIO #1", mode: "SCENARIO", destination: "/mission-control?scenario=1" },
+  { label: "SCENARIOS", mode: "SCENARIO", destination: "/mission-control?scenario=1" },
 ];
 
 export default function ModeSelection() {

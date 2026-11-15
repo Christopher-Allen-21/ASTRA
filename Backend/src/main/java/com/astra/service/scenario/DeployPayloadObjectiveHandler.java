@@ -21,12 +21,7 @@ public class DeployPayloadObjectiveHandler implements ScenarioObjectiveHandler {
     public List<String> validate(Map<String, Double> parameters) {
         List<String> errors = new ArrayList<>();
         ScenarioParameters.requireRegion(parameters, errors);
-        ScenarioParameters.optionalInRange(parameters, "minAltitude", 0.0, Double.MAX_VALUE, errors);
-        ScenarioParameters.optionalInRange(parameters, "maxAltitude", 0.0, Double.MAX_VALUE, errors);
-        if (parameters.containsKey("minAltitude") && parameters.containsKey("maxAltitude")
-                && parameters.get("minAltitude") > parameters.get("maxAltitude")) {
-            errors.add("minAltitude must not be greater than maxAltitude");
-        }
+        ScenarioParameters.validateAltitudeBand(parameters, errors);
         return errors;
     }
 
@@ -35,17 +30,8 @@ public class DeployPayloadObjectiveHandler implements ScenarioObjectiveHandler {
         if (action != MissionAction.PAYLOAD_DEPLOYED) {
             return ObjectiveResult.PENDING;
         }
-        return ScenarioParameters.isWithinRegion(satellite, parameters) && isWithinAltitudeBand(satellite, parameters)
+        return ScenarioParameters.isWithinRegion(satellite, parameters) && ScenarioParameters.isWithinAltitudeBand(satellite, parameters)
                 ? ObjectiveResult.COMPLETED
                 : ObjectiveResult.FAILED;
-    }
-
-    private boolean isWithinAltitudeBand(Satellite satellite, Map<String, Double> parameters) {
-        Double altitude = satellite.getAltitude();
-        if (altitude == null) {
-            return !parameters.containsKey("minAltitude") && !parameters.containsKey("maxAltitude");
-        }
-        return altitude >= parameters.getOrDefault("minAltitude", Double.NEGATIVE_INFINITY)
-                && altitude <= parameters.getOrDefault("maxAltitude", Double.POSITIVE_INFINITY);
     }
 }

@@ -20,8 +20,9 @@ public class LeaderboardController {
 
     @GetMapping("/leaderboard")
     public ResponseEntity<List<LeaderboardRowResponse>> getLeaderboard(
+            @RequestParam(required = false) Long scenarioId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "25") int size) {
-        return ResponseEntity.ok(leaderboardService.getLeaderboard(page, size));
+        return ResponseEntity.ok(leaderboardService.getLeaderboard(scenarioId, page, size));
     }
 }

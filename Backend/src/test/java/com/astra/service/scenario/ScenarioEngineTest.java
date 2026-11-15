@@ -26,7 +26,7 @@ class ScenarioEngineTest {
     private final SatelliteRepository satellites = mock(SatelliteRepository.class);
     private final ScenarioEngine engine = new ScenarioEngine(missionRuns, satellites, new ScenarioTriggers(),
             List.of(new BatteryFailureEventHandler(), new SolarFlareEventHandler()),
-            List.of(new DeployPayloadObjectiveHandler()));
+            List.of(new DeployPayloadObjectiveHandler(), new ToggleSolarPanelsObjectiveHandler()));
 
     @Test
     void eventFiresOnceWhenItsTriggerIsMet() {
@@ -135,6 +135,86 @@ class ScenarioEngineTest {
 
         assertEquals(80.0, satellite.getBatteryLevel());
         verify(missionRuns, never()).save(any());
+    }
+
+    @Test
+    void deployingSolarPanelsInsideCheckpointCompletesTheObjective() {
+        Scenario scenario = new Scenario();
+        scenario.getObjectives().add(solarObjective(1L, 29.3, -86.9));
+        MissionRun run = runFor(scenario);
+        Satellite satellite = satelliteAt(29.3, -86.9, 500_000.0);
+        satellite.setSolarPanelsDeployed(true);
+
+        engine.onAction(satellite, MissionAction.SOLAR_PANELS_TOGGLED);
+
+        assertEquals(MissionStatus.COMPLETED, run.getStatus());
+    }
+
+    @Test
+    void togglingSolarPanelsOutsideCheckpointOrIntoWrongStateFailsTheObjective() {
+        Scenario outside = new Scenario();
+        outside.getObjectives().add(solarObjective(1L, 29.3, -86.9));
+        MissionRun outsideRun = runFor(outside);
+        Satellite farAway = satelliteAt(29.5, -95.0, 500_000.0);
+        farAway.setSolarPanelsDeployed(true);
+        engine.onAction(farAway, MissionAction.SOLAR_PANELS_TOGGLED);
+
+        Scenario stowed = new Scenario();
+        stowed.getObjectives().add(solarObjective(1L, 29.3, -86.9));
+        MissionRun stowedRun = runFor(stowed);
+        Satellite inZoneButStowed = satelliteAt(29.3, -86.9, 500_000.0);
+        inZoneButStowed.setSolarPanelsDeployed(false);
+        engine.onAction(inZoneButStowed, MissionAction.SOLAR_PANELS_TOGGLED);
+
+        assertEquals(MissionStatus.FAILED, outsideRun.getStatus());
+        assertEquals(MissionStatus.FAILED, stowedRun.getStatus());
+    }
+
+    @Test
+    void orderedObjectivesCompleteOneAfterAnother() {
+        Scenario scenario = orderedSolarThenPayload();
+        MissionRun run = runFor(scenario);
+
+        Satellite atCheckpoint = satelliteAt(29.3, -86.9, 500_000.0);
+        atCheckpoint.setSolarPanelsDeployed(true);
+        engine.onAction(atCheckpoint, MissionAction.SOLAR_PANELS_TOGGLED);
+        assertAll(
+                () -> assertEquals(java.util.Set.of(1L), run.getCompletedObjectiveIds()),
+                () -> assertEquals(MissionStatus.IN_PROGRESS, run.getStatus()));
+
+        engine.onAction(satelliteAt(27.8, -74.8, 500_000.0), MissionAction.PAYLOAD_DEPLOYED);
+        assertEquals(MissionStatus.COMPLETED, run.getStatus());
+    }
+
+    @Test
+    void deployingPayloadBeforeTheEarlierObjectiveFailsTheMission() {
+        Scenario scenario = orderedSolarThenPayload();
+        MissionRun run = runFor(scenario);
+
+        // Right place for the payload, but the solar panels objective isn't done yet
+        engine.onAction(satelliteAt(27.8, -74.8, 500_000.0), MissionAction.PAYLOAD_DEPLOYED);
+
+        assertAll(
+                () -> assertEquals(java.util.Set.of(2L), run.getFailedObjectiveIds()),
+                () -> assertTrue(run.getCompletedObjectiveIds().isEmpty()),
+                () -> assertEquals(MissionStatus.FAILED, run.getStatus()));
+    }
+
+    private static Scenario orderedSolarThenPayload() {
+        Scenario scenario = new Scenario();
+        scenario.setObjectivesInOrder(true);
+        scenario.getObjectives().add(solarObjective(1L, 29.3, -86.9));
+        scenario.getObjectives().add(deployObjective(2L, 27.8, -74.8));
+        return scenario;
+    }
+
+    private static ScenarioObjective solarObjective(Long id, double latitude, double longitude) {
+        ScenarioObjective objective = new ScenarioObjective();
+        objective.setId(id);
+        objective.setType(ScenarioObjectiveType.TOGGLE_SOLAR_PANELS);
+        objective.setParameters(new HashMap<>(Map.of("latitude", latitude, "longitude", longitude,
+                "radiusKm", 300.0, "minAltitude", 450_000.0, "maxAltitude", 600_000.0, "deployed", 1.0)));
+        return objective;
     }
 
     private MissionRun runFor(Scenario scenario) {

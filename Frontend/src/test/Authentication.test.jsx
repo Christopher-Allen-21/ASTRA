@@ -42,7 +42,7 @@ describe("authentication routing", () => {
 
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "FREE PLAY" })).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "SCENARIO #1" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "SCENARIOS" })).toBeInTheDocument();
     });
 
     expect(window.location.pathname).toBe("/");

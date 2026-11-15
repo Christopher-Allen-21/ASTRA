@@ -1,6 +1,7 @@
 package com.astra.service;
 
 import com.astra.config.OrekitConfig;
+import com.astra.config.ScenarioSeedData;
 import com.astra.model.GroundStation;
 import com.astra.model.OrbitPathType;
 import com.astra.model.Satellite;
@@ -150,6 +151,57 @@ class LaunchSitePlacementTest {
             }
         }
         assertTrue(secondsInZone >= 60, "satellite should spend at least a minute in the drop zone but spent " + secondsInZone + " s");
+    }
+
+    @Test
+    void equatorialLaunchFromJohnsonCrossesSolarCheckpointThenPayloadZoneWithinTimeLimit() {
+        Satellite satellite = satellite(OrbitPathType.EQUATORIAL, 6_878_137.0, 0.0, 0.0, 0.0);
+        launch(satellite, JOHNSON);
+        when(repository.findById(1L)).thenReturn(Optional.of(satellite));
+        service.beginLaunchAscent(satellite, JOHNSON);
+        service.propagateSatellite(1L, OrbitalSimulationService.LAUNCH_ASCENT_SECONDS);
+
+        Frame earthFrame = FramesFactory.getITRF(IERSConventions.IERS_2010, true);
+        OneAxisEllipsoid earth = new OneAxisEllipsoid(Constants.WGS84_EARTH_EQUATORIAL_RADIUS,
+                Constants.WGS84_EARTH_FLATTENING, earthFrame);
+        TopocentricFrame johnson = new TopocentricFrame(earth, new GeodeticPoint(
+                Math.toRadians(JOHNSON.getLatitude()), Math.toRadians(JOHNSON.getLongitude()), 0.0), "Johnson");
+
+        // Mission clock already includes the ascent; the mission fails at 600 s
+        int missionSeconds = (int) OrbitalSimulationService.LAUNCH_ASCENT_SECONDS;
+        int firstSolar = -1, lastSolar = -1, firstPayload = -1, lastPayload = -1;
+        for (; missionSeconds < 600; ) {
+            service.propagateSatellite(1L, 5);
+            missionSeconds += 5;
+            boolean inSolar = ScenarioParameters.groundDistanceKm(satellite.getLatitude(), satellite.getLongitude(),
+                    ScenarioSeedData.JOHNSON_SOLAR_LATITUDE, ScenarioSeedData.JOHNSON_SOLAR_LONGITUDE)
+                    <= ScenarioSeedData.JOHNSON_SOLAR_RADIUS_KM;
+            boolean inPayload = ScenarioParameters.groundDistanceKm(satellite.getLatitude(), satellite.getLongitude(),
+                    ScenarioSeedData.JOHNSON_PAYLOAD_LATITUDE, ScenarioSeedData.JOHNSON_PAYLOAD_LONGITUDE)
+                    <= ScenarioSeedData.JOHNSON_PAYLOAD_RADIUS_KM;
+            if (!inSolar && !inPayload) {
+                continue;
+            }
+            var date = service.getCurrentSimulationDate(1L);
+            var position = service.getPropagator(1L).propagate(date).getPosition(earthFrame);
+            double elevation = Math.toDegrees(johnson.getElevation(position, earthFrame, date));
+            assertTrue(elevation > 0.0, "Johnson should see the satellite in the target zone, elevation " + elevation);
+            assertTrue(satellite.getAltitude() > 450_000.0 && satellite.getAltitude() < 600_000.0);
+            if (inSolar) {
+                if (firstSolar < 0) firstSolar = missionSeconds;
+                lastSolar = missionSeconds;
+            }
+            if (inPayload) {
+                if (firstPayload < 0) firstPayload = missionSeconds;
+                lastPayload = missionSeconds;
+            }
+        }
+
+        String windows = "solar T+" + firstSolar + "-" + lastSolar + " s, payload T+" + firstPayload + "-" + lastPayload + " s";
+        System.out.println("Johnson scenario zone windows: " + windows);
+        assertTrue(firstSolar > 0 && lastSolar - firstSolar >= 60, "solar checkpoint window too short: " + windows);
+        assertTrue(firstPayload > lastSolar, "payload zone should come after the solar checkpoint: " + windows);
+        assertTrue(lastPayload - firstPayload >= 60, "payload window too short: " + windows);
     }
 
     private void launch(Satellite satellite, GroundStation site) {

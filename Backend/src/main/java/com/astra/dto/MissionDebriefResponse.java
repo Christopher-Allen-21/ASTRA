@@ -9,5 +9,6 @@ public record MissionDebriefResponse(
     double elapsedSeconds,
     int completedObjectives,
     int failedObjectives,
-    double score
+    double score,
+    Long scenarioId
 ) {}

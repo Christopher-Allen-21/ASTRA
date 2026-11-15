@@ -20,8 +20,17 @@ public class LeaderboardService {
 
     @Transactional(readOnly = true)
     public List<LeaderboardRowResponse> getLeaderboard(int page, int size) {
+        return getLeaderboard(null, page, size);
+    }
+
+    // scenarioId limits the rankings to one scenario; null ranks across all scenarios
+    @Transactional(readOnly = true)
+    public List<LeaderboardRowResponse> getLeaderboard(Long scenarioId, int page, int size) {
         int boundedSize = Math.max(1, Math.min(size, 100));
         int boundedPage = Math.max(0, page);
-        return missionRunRepository.aggregateLeaderboard(PageRequest.of(boundedPage, boundedSize));
+        PageRequest pageRequest = PageRequest.of(boundedPage, boundedSize);
+        return scenarioId == null
+                ? missionRunRepository.aggregateLeaderboard(pageRequest)
+                : missionRunRepository.aggregateLeaderboardForScenario(scenarioId, pageRequest);
     }
 }

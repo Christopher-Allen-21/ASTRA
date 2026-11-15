@@ -18,12 +18,14 @@ export type Scenario = {
   name: string;
   description: string;
   launchSite: { id: number; name: string } | null;
+  objectivesInOrder?: boolean | null;
   objectives: ScenarioObjective[];
   events: ScenarioEvent[];
 };
 
 export type MissionRun = {
   status: "IN_PROGRESS" | "COMPLETED" | "FAILED";
+  score?: number | null;
   elapsedSeconds: number;
   completedObjectiveIds: number[];
   failedObjectiveIds: number[];
@@ -55,8 +57,14 @@ const statusStyles = {
   FAILED: "text-red-400 border-red-500"
 };
 
-// Live distance and altitude readouts for a deploy payload objective, so the user knows when to release
-function DeployPayloadGuidance({ parameters, satellite }: { parameters: Record<string, number>; satellite: any }) {
+// Objective types that are completed by acting inside a target zone, and what to do once there
+const ZONE_OBJECTIVE_ACTIONS: Record<string, string> = {
+  DEPLOY_PAYLOAD: "RELEASE PAYLOAD",
+  TOGGLE_SOLAR_PANELS: "DEPLOY SOLAR PANELS",
+};
+
+// Live distance and altitude readouts for a zone objective, so the user knows when to act
+function ZoneGuidance({ parameters, satellite, action }: { parameters: Record<string, number>; satellite: any; action: string }) {
   const distanceKm = groundDistanceKm(satellite.latitude, satellite.longitude, parameters.latitude, parameters.longitude);
   const altitudeKm = satellite.altitude / 1000;
   const minAltitudeKm = parameters.minAltitude == null ? null : parameters.minAltitude / 1000;
@@ -81,7 +89,7 @@ function DeployPayloadGuidance({ parameters, satellite }: { parameters: Record<s
         </div>
       )}
       {inRegion && inAltitudeBand && (
-        <div className="mt-1 text-center font-bold tracking-wider text-green-400 animate-pulse">IN TARGET ZONE: RELEASE PAYLOAD</div>
+        <div className="mt-1 text-center font-bold tracking-wider text-green-400 animate-pulse">IN TARGET ZONE: {action}</div>
       )}
     </div>
   );
@@ -89,21 +97,48 @@ function DeployPayloadGuidance({ parameters, satellite }: { parameters: Record<s
 
 type ScenarioPanelProps = {
   scenario: Scenario;
+  scenarios: Scenario[];
+  onSelectScenario: (scenarioId: number) => void;
   mission: MissionRun | null;
   satellite: any;
   launching: boolean;
   error: string;
   onLaunch: () => void;
+  onViewDebrief: () => void;
+  openingDebrief: boolean;
 };
 
-export default function ScenarioPanel({ scenario, mission, satellite, launching, error, onLaunch }: ScenarioPanelProps) {
+export default function ScenarioPanel({ scenario, scenarios, onSelectScenario, mission, satellite, launching, error, onLaunch, onViewDebrief, openingDebrief }: ScenarioPanelProps) {
   const status = mission?.status ?? "NOT_LAUNCHED";
   const timeLimitSeconds = 600;
   const remainingSeconds = Math.max(0, timeLimitSeconds - (mission?.elapsedSeconds ?? 0));
   const triggeredEvents = scenario.events.filter(event => mission?.triggeredEventIds.includes(event.id));
+  const currentObjectiveId = scenario.objectives.find(objective =>
+    !mission?.completedObjectiveIds.includes(objective.id) && !mission?.failedObjectiveIds.includes(objective.id))?.id;
 
   return (
-    <div className="absolute top-20 right-4 z-10 flex max-h-[calc(100vh-7.5rem)] w-90 flex-col gap-5 overflow-y-auto overscroll-contain rounded-lg border border-slate-700 bg-slate-900/80 p-5 shadow-lg backdrop-blur-md max-xl:top-36 max-xl:left-2 max-xl:right-2 max-xl:max-h-[calc(100vh-11rem)] max-xl:w-auto">
+    <div className="absolute top-20 right-4 z-10 flex max-h-[calc(100vh-17rem)] w-90 flex-col gap-5 overflow-y-auto overscroll-contain rounded-lg border border-slate-700 bg-slate-900/80 p-5 shadow-lg backdrop-blur-md max-xl:top-36 max-xl:left-2 max-xl:right-2 max-xl:max-h-[calc(100vh-11rem)] max-xl:w-auto">
+      <div className="rounded-lg border border-blue-500/70 bg-blue-500/10 p-3 shadow-[0_0_12px_rgba(59,130,246,0.35)]">
+        <label htmlFor="scenario-select" className="mb-2 block text-xs font-bold tracking-widest text-blue-300">SELECT SCENARIO</label>
+        <div className="relative">
+          <select
+            id="scenario-select"
+            value={scenario.id}
+            onChange={event => onSelectScenario(Number(event.target.value))}
+            disabled={mission != null || launching}
+            className="w-full cursor-pointer appearance-none rounded border-2 border-blue-400 bg-slate-950 py-2 pl-3 pr-9 text-sm font-bold text-slate-100 transition-colors hover:border-blue-300 focus:outline-none focus:ring-2 focus:ring-blue-400/60 disabled:cursor-not-allowed disabled:border-slate-600 disabled:opacity-60"
+          >
+            {(scenarios.length > 0 ? scenarios : [scenario]).map((option, index) => (
+              <option key={option.id} value={option.id}>Scenario #{index + 1}: {option.name}</option>
+            ))}
+          </select>
+          <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-blue-300">▼</span>
+        </div>
+        <p className="mt-2 text-[11px] text-slate-400">
+          {mission ? "Scenario locked while the mission is running." : "Choose a scenario, then launch when ready."}
+        </p>
+      </div>
+
       <div>
         <div className="flex items-center justify-between border-b border-slate-700 pb-2 mb-3">
           <h2 className="text-xs font-bold tracking-widest text-slate-400">MISSION BRIEFING</h2>
@@ -128,20 +163,26 @@ export default function ScenarioPanel({ scenario, mission, satellite, launching,
 
       <div>
         <h2 className="text-xs font-bold tracking-widest text-slate-400 border-b border-slate-700 pb-2 mb-3">OBJECTIVES</h2>
+        {scenario.objectivesInOrder && (
+          <p className="mb-3 text-[11px] text-slate-400">Complete these in order. Acting on a later step early fails the mission.</p>
+        )}
         <ul className="flex flex-col gap-3">
-          {scenario.objectives.map(objective => {
+          {scenario.objectives.map((objective, index) => {
             const completed = mission?.completedObjectiveIds.includes(objective.id);
             const failed = mission?.failedObjectiveIds.includes(objective.id);
+            const zoneAction = ZONE_OBJECTIVE_ACTIONS[objective.type];
+            // In ordered scenarios only the current step gets live guidance
+            const isCurrent = !scenario.objectivesInOrder || objective.id === currentObjectiveId;
             return (
               <li key={objective.id} className="text-xs">
                 <div className="flex gap-2">
                   <span className={completed ? "text-green-400" : failed ? "text-red-400" : "text-slate-500"}>
                     {completed ? "✓" : failed ? "✗" : "○"}
                   </span>
-                  <span>{objective.description}</span>
+                  <span>{scenario.objectivesInOrder && <span className="font-bold text-slate-400">{index + 1}. </span>}{objective.description}</span>
                 </div>
-                {objective.type === "DEPLOY_PAYLOAD" && mission?.status === "IN_PROGRESS" && !completed && !failed && satellite && (
-                  <DeployPayloadGuidance parameters={objective.parameters} satellite={satellite} />
+                {zoneAction && isCurrent && mission?.status === "IN_PROGRESS" && !completed && !failed && satellite && (
+                  <ZoneGuidance parameters={objective.parameters} satellite={satellite} action={zoneAction} />
                 )}
               </li>
             );
@@ -161,6 +202,11 @@ export default function ScenarioPanel({ scenario, mission, satellite, launching,
       {!mission && (
         <button onClick={onLaunch} disabled={launching} className="px-4 py-3 border bg-blue-600 border-blue-500 hover:bg-blue-500 disabled:opacity-50 cursor-pointer transition-colors rounded text-sm font-bold tracking-widest">
           {launching ? "LAUNCHING..." : `LAUNCH FROM ${scenario.launchSite?.name.toUpperCase() ?? "LAUNCH SITE"}`}
+        </button>
+      )}
+      {mission && mission.status !== "IN_PROGRESS" && (
+        <button type="button" onClick={onViewDebrief} disabled={openingDebrief} className="px-4 py-3 border bg-blue-600 border-blue-500 hover:bg-blue-500 disabled:opacity-50 cursor-pointer transition-colors rounded text-sm font-bold tracking-widest">
+          {openingDebrief ? "OPENING..." : "VIEW MISSION DEBRIEF"}
         </button>
       )}
       {error && <p className="text-xs text-red-400" role="alert">{error}</p>}

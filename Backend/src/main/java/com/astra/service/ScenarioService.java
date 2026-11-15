@@ -53,6 +53,7 @@ public class ScenarioService {
         Scenario scenario = new Scenario();
         scenario.setName(request.name());
         scenario.setDescription(request.description());
+        scenario.setObjectivesInOrder(Boolean.TRUE.equals(request.objectivesInOrder()));
 
         if (request.launchSite() != null && !request.launchSite().isBlank()) {
             String name = request.launchSite().trim();

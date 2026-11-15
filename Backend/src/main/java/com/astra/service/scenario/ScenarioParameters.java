@@ -43,6 +43,25 @@ public final class ScenarioParameters {
                 parameters.get("latitude"), parameters.get("longitude")) <= parameters.get("radiusKm");
     }
 
+    // Optional minAltitude/maxAltitude (meters) bound the satellite's altitude
+    public static void validateAltitudeBand(Map<String, Double> parameters, List<String> errors) {
+        optionalInRange(parameters, "minAltitude", 0.0, Double.MAX_VALUE, errors);
+        optionalInRange(parameters, "maxAltitude", 0.0, Double.MAX_VALUE, errors);
+        if (parameters.containsKey("minAltitude") && parameters.containsKey("maxAltitude")
+                && parameters.get("minAltitude") > parameters.get("maxAltitude")) {
+            errors.add("minAltitude must not be greater than maxAltitude");
+        }
+    }
+
+    public static boolean isWithinAltitudeBand(Satellite satellite, Map<String, Double> parameters) {
+        Double altitude = satellite.getAltitude();
+        if (altitude == null) {
+            return !parameters.containsKey("minAltitude") && !parameters.containsKey("maxAltitude");
+        }
+        return altitude >= parameters.getOrDefault("minAltitude", Double.NEGATIVE_INFINITY)
+                && altitude <= parameters.getOrDefault("maxAltitude", Double.POSITIVE_INFINITY);
+    }
+
     // Great-circle distance between two points, using the haversine formula
     public static double groundDistanceKm(double latitude1, double longitude1, double latitude2, double longitude2) {
         double deltaLatitude = Math.toRadians(latitude2 - latitude1);
