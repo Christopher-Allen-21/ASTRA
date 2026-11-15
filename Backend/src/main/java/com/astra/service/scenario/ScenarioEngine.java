@@ -191,6 +191,12 @@ public class ScenarioEngine {
         if (run.getStatus() != MissionStatus.IN_PROGRESS) {
             return;
         }
+        if (Boolean.TRUE.equals(run.getScenario().getObjectivesInOrder())) {
+            evaluateObjectivesInOrder(run, satellite, action);
+            updateStatus(run);
+            finalizeRun(run);
+            return;
+        }
         List<ScenarioObjective> failed = new ArrayList<>();
         for (ScenarioObjective objective : pendingObjectives(run)) {
             ObjectiveResult result = objectiveHandler(objective.getType())
@@ -207,6 +213,35 @@ public class ScenarioEngine {
         failed.forEach(objective -> run.getFailedObjectiveIds().add(objective.getId()));
         updateStatus(run);
         finalizeRun(run);
+    }
+
+    /*
+     * Only the first pending objective can be completed. Any later objective that reacts to the action
+     * (completed or failed) was attempted too early, so it fails: e.g. deploying the payload before the
+     * solar panels objective is done.
+     */
+    private void evaluateObjectivesInOrder(MissionRun run, Satellite satellite, MissionAction action) {
+        List<ScenarioObjective> pending = pendingObjectives(run);
+        if (pending.isEmpty()) {
+            return;
+        }
+        ScenarioObjective current = pending.get(0);
+        ObjectiveResult result = objectiveHandler(current.getType())
+                .evaluate(satellite, action, current.getParameters());
+        if (result == ObjectiveResult.COMPLETED) {
+            run.getCompletedObjectiveIds().add(current.getId());
+            return;
+        }
+        if (result == ObjectiveResult.FAILED) {
+            run.getFailedObjectiveIds().add(current.getId());
+            return;
+        }
+        for (ScenarioObjective later : pending.subList(1, pending.size())) {
+            if (objectiveHandler(later.getType()).evaluate(satellite, action, later.getParameters())
+                    != ObjectiveResult.PENDING) {
+                run.getFailedObjectiveIds().add(later.getId());
+            }
+        }
     }
 
     private List<ScenarioObjective> pendingObjectives(MissionRun run) {

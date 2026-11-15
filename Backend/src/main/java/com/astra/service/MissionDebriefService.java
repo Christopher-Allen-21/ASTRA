@@ -49,7 +49,8 @@ public class MissionDebriefService {
                 missionRun.getElapsedSeconds(),
                 missionRun.getCompletedObjectiveIds().size(),
                 missionRun.getFailedObjectiveIds().size(),
-                missionRun.getScore()
+                missionRun.getScore(),
+                missionRun.getScenario() == null ? null : missionRun.getScenario().getId()
         ));
     }
 }

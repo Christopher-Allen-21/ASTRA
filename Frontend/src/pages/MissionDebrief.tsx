@@ -10,6 +10,7 @@ interface DebriefData {
   completedObjectives: number;
   failedObjectives: number;
   score: number;
+  scenarioId: number | null;
 }
 
 export default function MissionDebrief() {
@@ -63,7 +64,11 @@ export default function MissionDebrief() {
   };
 
   const handleViewLeaderboard = () => {
-    const target = sessionId ? `/leaderboard?fromDebrief=${encodeURIComponent(sessionId)}` : "/leaderboard";
+    const params = new URLSearchParams();
+    if (sessionId) params.set("fromDebrief", sessionId);
+    if (debriefData?.scenarioId != null) params.set("scenarioId", String(debriefData.scenarioId));
+    const query = params.toString();
+    const target = query ? `/leaderboard?${query}` : "/leaderboard";
     window.location.assign(target);
   };
 

@@ -10,6 +10,7 @@ import CreateGroundStation from "./CreateGroundStation";
 import DeleteGroundStation from "./DeleteGroundStation";
 
 import PauseButton from "../components/PauseButton";
+import GlobeNavigation from "../components/GlobeNavigation";
 import { formatNumber } from "../utils/format";
 import ScenarioPanel, { type MissionRun, type Scenario } from "../components/ScenarioPanel";
 import { getSimulationReturnPath } from "../utils/navigation";
@@ -37,6 +38,12 @@ const EMPTY_ORBIT_PATH: Cartesian3[] = [];
 const ORBIT_PATH_COLOR = Color.CYAN.withAlpha(0.35);
 const SELECTED_ORBIT_PATH_COLOR = Color.CYAN.withAlpha(0.8);
 const TARGET_ZONE_COLOR = Color.ORANGE.withAlpha(0.25);
+const SOLAR_ZONE_COLOR = Color.YELLOW.withAlpha(0.2);
+// How each zone objective type is drawn on the globe
+const ZONE_STYLES: Record<string, { name: string; fill: Color; outline: Color }> = {
+  DEPLOY_PAYLOAD: { name: "Payload Target", fill: TARGET_ZONE_COLOR, outline: Color.ORANGE },
+  TOGGLE_SOLAR_PANELS: { name: "Solar Panel Checkpoint", fill: SOLAR_ZONE_COLOR, outline: Color.YELLOW },
+};
 const MISSION_POLL_INTERVAL_MS = 2000;
 
 /**
@@ -78,6 +85,8 @@ function Main() {
   const [speedError, setSpeedError] = useState("");
   const speedRequestPending = useRef(false);
   const debriefNavigated = useRef(false);
+  const [openingDebrief, setOpeningDebrief] = useState(false);
+  const [missionResultDismissed, setMissionResultDismissed] = useState(false);
 
   const [isPaused, setIsPaused] = useState(false);
   const [pauseLoading, setPauseLoading] = useState(false);
@@ -113,12 +122,13 @@ function Main() {
   const [solarPanelsDeployed, setSolarPanelsDeployed] = useState(false);
   const [payloadDeployed, setPayloadDeployed] = useState(true);
 
-  // "Scenario #N" on the start screen is the Nth scenario ordered by ID; free play has no number
+  // "Scenario #N" is the Nth pre-made scenario ordered by ID; free play has no number
   const scenarioParam = new URLSearchParams(window.location.search).get("scenario");
-  const scenarioNumber = scenarioParam === null && localStorage.getItem("astra_mode") === "SCENARIO"
+  const initialScenarioNumber = scenarioParam === null && localStorage.getItem("astra_mode") === "SCENARIO"
     ? 1
     : Number(scenarioParam);
-  const isScenario = Number.isInteger(scenarioNumber) && scenarioNumber >= 1;
+  const isScenario = Number.isInteger(initialScenarioNumber) && initialScenarioNumber >= 1;
+  const [scenarios, setScenarios] = useState<Scenario[]>([]);
   const [scenario, setScenario] = useState<Scenario | null>(null);
   const [scenarioError, setScenarioError] = useState("");
   const [launching, setLaunching] = useState(false);
@@ -373,7 +383,7 @@ function Main() {
       });
   }, [apiUrl]);
 
-  // Load the scenario chosen on the start screen
+  // Load the pre-made scenarios and select the one named in the URL (Scenario #1 by default)
   useEffect(() => {
     if (!isScenario) return;
 
@@ -383,16 +393,33 @@ function Main() {
         return response.json();
       })
       .then((data: Scenario[]) => {
-        const selected = [...data].sort((a, b) => a.id - b.id)[scenarioNumber - 1];
+        const sorted = [...data].sort((a, b) => a.id - b.id);
+        setScenarios(sorted);
+        const selected = sorted[initialScenarioNumber - 1];
         if (selected) {
           setScenario(selected);
           setSelectedGroundStationId(selected.launchSite?.id ?? null);
         } else {
-          setScenarioError(`Scenario #${scenarioNumber} does not exist`);
+          setScenarioError(`Scenario #${initialScenarioNumber} does not exist`);
         }
       })
       .catch(error => setScenarioError(error.message));
-  }, [apiUrl, isScenario, scenarioNumber]);
+  }, [apiUrl, isScenario, initialScenarioNumber]);
+
+  // Switch to another pre-made scenario before launch and keep the URL in sync
+  const selectScenario = (scenarioId: number) => {
+    const index = scenarios.findIndex(candidate => candidate.id === scenarioId);
+    if (index < 0 || mission) return;
+
+    const selected = scenarios[index];
+    setScenario(selected);
+    setScenarioError("");
+    setSelectedGroundStationId(selected.launchSite?.id ?? null);
+
+    const url = new URL(window.location.href);
+    url.searchParams.set("scenario", String(index + 1));
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  };
 
   const fetchMission = async (satelliteId: number) => {
     try {
@@ -412,21 +439,21 @@ function Main() {
     return () => clearInterval(timer);
   }, [apiUrl, missionSatelliteId, missionFinished]);
 
-  useEffect(() => {
-    if (!missionFinished || debriefNavigated.current) return;
+  // The simulation keeps running after the mission ends; the session only ends when the user opens the debrief
+  const openDebrief = async () => {
+    if (debriefNavigated.current) return;
     debriefNavigated.current = true;
-    (async () => {
-      try {
-        await authenticatedFetch(`${apiUrl}/api/simulation/sessions/end`, { method: "POST" });
-      } catch (error) {
-        console.error("Failed to end simulation session", error);
-      }
-      const sessionId = activeSessionId || localStorage.getItem("astra_session_id");
-      setActiveSession(null, null);
-      const target = sessionId ? `/debrief?sessionId=${encodeURIComponent(sessionId)}` : "/debrief";
-      window.location.assign(target);
-    })();
-  }, [missionFinished, apiUrl, activeSessionId, authenticatedFetch, setActiveSession]);
+    setOpeningDebrief(true);
+    try {
+      await authenticatedFetch(`${apiUrl}/api/simulation/sessions/end`, { method: "POST" });
+    } catch (error) {
+      console.error("Failed to end simulation session", error);
+    }
+    const sessionId = activeSessionId || localStorage.getItem("astra_session_id");
+    setActiveSession(null, null);
+    const target = sessionId ? `/debrief?sessionId=${encodeURIComponent(sessionId)}` : "/debrief";
+    window.location.assign(target);
+  };
 
   // Select the scenario satellite once its first telemetry arrives and its entity exists
   useEffect(() => {
@@ -945,40 +972,80 @@ function Main() {
           ))}
 
           {/* SCENARIO TARGET ZONES */}
-          {scenario?.objectives.filter(objective => objective.type === "DEPLOY_PAYLOAD").map(objective => (
+          {scenario?.objectives.filter(objective => ZONE_STYLES[objective.type]).map(objective => (
             <Entity
               key={`objective-${objective.id}`}
               id={`objective-${objective.id}`}
               position={Cartesian3.fromDegrees(objective.parameters.longitude, objective.parameters.latitude)}
-              name="Payload Target"
+              name={ZONE_STYLES[objective.type].name}
               description={objective.description}
             >
               <EllipseGraphics
                 semiMajorAxis={objective.parameters.radiusKm * 1000}
                 semiMinorAxis={objective.parameters.radiusKm * 1000}
                 height={0}
-                material={TARGET_ZONE_COLOR}
+                material={ZONE_STYLES[objective.type].fill}
                 outline
-                outlineColor={Color.ORANGE}
+                outlineColor={ZONE_STYLES[objective.type].outline}
               />
             </Entity>
           ))}
         </Viewer>
       </div>
 
+      {/* GLOBE NAVIGATION */}
+      <GlobeNavigation
+        viewer={cesiumViewer}
+        focusEntityId={selectedSatelliteId == null ? null : `satellite-${selectedSatelliteId}`}
+      />
+
       {/* SCENARIO */}
       {scenario && (
         <ScenarioPanel
           scenario={scenario}
+          scenarios={scenarios}
+          onSelectScenario={selectScenario}
           mission={mission}
           satellite={satelliteData.find(satellite => satellite.id === missionSatelliteId)}
           launching={launching}
           error={scenarioError}
           onLaunch={launchScenarioSatellite}
+          onViewDebrief={openDebrief}
+          openingDebrief={openingDebrief}
         />
       )}
       {!scenario && scenarioError && (
         <div className="absolute top-20 right-4 z-10 w-90 rounded-lg border border-red-500 bg-slate-900/80 p-4 text-xs text-red-400 backdrop-blur-md max-xl:top-36 max-xl:left-2 max-xl:right-2 max-xl:w-auto" role="alert">{scenarioError}</div>
+      )}
+
+      {/* MISSION RESULT */}
+      {missionFinished && !missionResultDismissed && typeof document !== 'undefined' && createPortal(
+        <div className="fixed inset-0 z-10000 grid place-items-center bg-black/50 p-4">
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="mission-result-title"
+            aria-describedby="mission-result-message"
+            className={`flex w-[90vw] max-w-sm flex-col gap-4 rounded-lg border-2 bg-slate-900/90 p-6 text-center text-slate-200 shadow-lg backdrop-blur-md ${mission?.status === "COMPLETED" ? "border-green-500" : "border-red-500"}`}
+          >
+            <h2 id="mission-result-title" className={`text-2xl font-extrabold tracking-widest ${mission?.status === "COMPLETED" ? "text-green-400" : "text-red-400"}`}>
+              {mission?.status === "COMPLETED" ? "MISSION COMPLETED" : "MISSION FAILED"}
+            </h2>
+            <p id="mission-result-message" className="text-sm text-slate-300">
+              {mission?.score != null && <span className="block font-mono text-base text-slate-100">Score: {formatNumber(mission.score, 1)}</span>}
+              The simulation keeps running. Open the debrief whenever you're ready.
+            </p>
+            <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
+              <button type="button" autoFocus onClick={openDebrief} disabled={openingDebrief} className="rounded border border-blue-500 bg-blue-600 px-4 py-2 text-xs font-bold tracking-wider transition-colors hover:bg-blue-500 disabled:opacity-50">
+                {openingDebrief ? "OPENING..." : "VIEW MISSION DEBRIEF"}
+              </button>
+              <button type="button" onClick={() => setMissionResultDismissed(true)} disabled={openingDebrief} className="rounded border border-slate-600 bg-slate-800 px-4 py-2 text-xs font-bold tracking-wider transition-colors hover:bg-slate-700 disabled:opacity-50">
+                KEEP FLYING
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body
       )}
 
       {/* END SESSION CONFIRMATION */}

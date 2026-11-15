@@ -9,19 +9,59 @@ interface LeaderboardRow {
   bestSuccessfulCompletionTime: number | null;
 }
 
+interface ScenarioSummary {
+  id: number;
+  name: string;
+}
+
 export default function Leaderboard() {
   const [rows, setRows] = useState<LeaderboardRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [scenarios, setScenarios] = useState<ScenarioSummary[]>([]);
+  const [selectedScenarioId, setSelectedScenarioId] = useState<number | null>(null);
 
   const params = new URLSearchParams(window.location.search);
   const fromDebrief = params.get("fromDebrief");
 
+  // Load the scenarios for the tabs; open the one named in the URL (e.g. from a debrief), else Scenario #1
   useEffect(() => {
+    let active = true;
+    authFetch(`${API_URL}/api/scenarios`)
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new Error((await response.text()).trim() || `Unable to load scenarios (${response.status})`);
+        }
+        return response.json();
+      })
+      .then((data: ScenarioSummary[]) => {
+        if (!active) return;
+        const sorted = [...(Array.isArray(data) ? data : [])].sort((a, b) => a.id - b.id);
+        setScenarios(sorted);
+        const requested = Number(new URLSearchParams(window.location.search).get("scenarioId"));
+        const initial = sorted.find(scenario => scenario.id === requested) ?? sorted[0];
+        if (initial) {
+          setSelectedScenarioId(initial.id);
+        } else {
+          setLoading(false);
+        }
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(err instanceof Error ? err.message : "Unable to load scenarios.");
+        setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (selectedScenarioId == null) return;
     let active = true;
     setLoading(true);
     setError("");
-    authFetch(`${API_URL}/api/leaderboard`)
+    authFetch(`${API_URL}/api/leaderboard?scenarioId=${selectedScenarioId}`)
       .then(async (response) => {
         if (!response.ok) {
           throw new Error((await response.text()).trim() || `Unable to load leaderboard (${response.status})`);
@@ -41,7 +81,14 @@ export default function Leaderboard() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [selectedScenarioId]);
+
+  const selectScenario = (scenarioId: number) => {
+    setSelectedScenarioId(scenarioId);
+    const url = new URL(window.location.href);
+    url.searchParams.set("scenarioId", String(scenarioId));
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  };
 
   const handleBack = () => {
     if (fromDebrief) {
@@ -62,10 +109,33 @@ export default function Leaderboard() {
       <div className="mx-auto max-w-4xl px-4 pb-8 pt-20">
         <section className="rounded-lg border border-slate-700 bg-slate-900/80 p-5 shadow-lg shadow-black/20 sm:p-6">
           <h2 className="text-lg font-bold mb-2">Global Leaderboard</h2>
+          {scenarios.length > 0 && (
+            <div role="tablist" aria-label="Scenarios" className="mt-3 flex flex-wrap gap-2 border-b border-slate-700 pb-3">
+              {scenarios.map((scenario, index) => {
+                const selected = scenario.id === selectedScenarioId;
+                return (
+                  <button
+                    key={scenario.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    onClick={() => selectScenario(scenario.id)}
+                    title={scenario.name}
+                    className={`rounded border px-3 py-2 text-xs font-bold tracking-wider transition-colors ${selected ? "border-blue-400 bg-blue-600 text-white" : "border-slate-600 bg-slate-800 text-slate-300 hover:bg-slate-700"}`}
+                  >
+                    SCENARIO #{index + 1}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {scenarios.find(scenario => scenario.id === selectedScenarioId) && (
+            <p className="mt-3 text-sm font-bold text-blue-300">{scenarios.find(scenario => scenario.id === selectedScenarioId)?.name}</p>
+          )}
           {loading && <p role="status" className="mt-3 text-sm text-slate-400">Loading leaderboard...</p>}
           {error && <p className="mt-3 text-sm text-red-400" role="alert">{error}</p>}
           {!loading && !error && rows.length === 0 && (
-            <p className="mt-3 text-sm text-slate-400">No leaderboard data available.</p>
+            <p className="mt-3 text-sm text-slate-400">No one has flown this scenario yet.</p>
           )}
           {!loading && !error && rows.length > 0 && (
             <div className="mt-4 overflow-x-auto">

@@ -12,7 +12,13 @@ public record CreateScenarioRequest(
     String description,
     String launchSite, // optional ground station name; when set, satellites flying this scenario must launch from it
     List<Objective> objectives,
-    List<Event> events) {
+    List<Event> events,
+    Boolean objectivesInOrder) { // optional; when true, objectives must be completed in list order
+
+    public CreateScenarioRequest(String name, String description, String launchSite, List<Objective> objectives,
+            List<Event> events) {
+        this(name, description, launchSite, objectives, events, false);
+    }
 
     public record Objective(
         ScenarioObjectiveType type,

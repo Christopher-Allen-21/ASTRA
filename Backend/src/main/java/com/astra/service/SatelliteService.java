@@ -125,6 +125,12 @@ public class SatelliteService {
                     .filter(station -> station.getSimulationSession() != null
                             && simulationSession.getId().equals(station.getSimulationSession().getId()))
                     .toList();
+        } else if (simulationSession != null) {
+            // Scenario mode sees the shared scenario stations plus its own, never other sessions' copies
+            matches = matches.stream()
+                    .filter(station -> station.getSimulationSession() == null
+                            || simulationSession.getId().equals(station.getSimulationSession().getId()))
+                    .toList();
         }
         if (matches.isEmpty()) {
             throw badRequest("launchSite '" + name.trim() + "' is not an existing ground station");

@@ -18,30 +18,25 @@ The Penn State Masters of Software Engineering (MSE) program includes a culminat
 
 ## Run Locally ##
 
-The root `.env` is used by Docker Compose. If it does not already exist, create it from the local template and set a database password. Keep the existing `.env` if you have already configured one; it contains local credentials and should not be committed.
-
-```bash
-test -f .env || cp .env.example.local .env
-docker compose up --build -d
-```
+The root `.env` is used by Docker Compose. If it does not already exist, create it from the local template and set `DB_PASSWORD` and `JWT_SECRET`. Keep the existing `.env` if you have already configured one; add missing settings there instead of replacing it. It contains local credentials and should not be committed. The `.env.example.local` and `.env.example.prod` files are setup templates; editing them does not change a running application's configuration.
 
 To run the backend and frontend outside Docker, use the service-specific local templates:
 
 ```bash
-# Terminal 1: start only the local database from the repository root
-cp .env.example.local .env
+# Terminal 1: from Repository Root (to start only the local database)
+test -f .env || cp .env.example.local .env
 docker compose up -d db
 
-# Terminal 2: from Backend
+# Terminal 2: from /Backend
 test -f .env || cp .env.example.local .env
 set -a
 . ./.env
 set +a
 ./mvnw clean spring-boot:run
 
-# Terminal 3: from Frontend
+# Terminal 3: from /Frontend
 test -f .env || cp .env.example.local .env
 npm run dev
 ```
 
-When code is pushed to `main`, the GitHub Actions deploy job explicitly builds the frontend with the production API and WebSocket URLs. The production database password is provided as a GitHub secret; it is not written to a tracked file.
+When code is pushed to `main`, the GitHub Actions deploy job explicitly builds the frontend with the production API and WebSocket URLs. The production database password and JWT secret are provided through the `DB_PASSWORD` and `JWT_SECRET` GitHub Actions secrets.

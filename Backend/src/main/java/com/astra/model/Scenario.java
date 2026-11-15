@@ -24,6 +24,11 @@ public class Scenario {
     @Column(length = 2000)
     private String description;
 
+    // When true, objectives must be completed in list order; acting on a later objective early fails it.
+    // Nullable so existing rows read as false after the column is added.
+    @Column(name = "objectives_in_order")
+    private Boolean objectivesInOrder = false;
+
     // Satellites flying this scenario must launch from this ground station
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "launch_site_id")

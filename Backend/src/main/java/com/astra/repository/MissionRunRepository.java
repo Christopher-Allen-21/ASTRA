@@ -6,6 +6,7 @@ import com.astra.model.MissionRun;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -38,4 +39,22 @@ public interface MissionRunRepository extends JpaRepository<MissionRun, Long> {
                 mr.user.username asc
     """)
     List<LeaderboardRowResponse> aggregateLeaderboard(Pageable pageable);
+
+    // Same ranking, limited to runs of one scenario
+    @Query("""
+        select new com.astra.dto.LeaderboardRowResponse(
+            mr.user.username,
+            coalesce(sum(mr.score), 0.0),
+            sum(case when mr.status = 'COMPLETED' then 1 else 0 end),
+            sum(case when mr.status = 'FAILED' then 1 else 0 end),
+            min(case when mr.status = 'COMPLETED' then mr.elapsedSeconds else null end)
+        )
+        from MissionRun mr
+        where mr.scenario.id = :scenarioId
+        group by mr.user.username
+        order by coalesce(sum(mr.score), 0.0) desc,
+                sum(case when mr.status = 'COMPLETED' then 1 else 0 end) desc,
+                mr.user.username asc
+    """)
+    List<LeaderboardRowResponse> aggregateLeaderboardForScenario(@Param("scenarioId") Long scenarioId, Pageable pageable);
 }
