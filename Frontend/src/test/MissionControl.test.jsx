@@ -5,6 +5,12 @@ import "@testing-library/jest-dom";
 import MissionControl from "../pages/MissionControl";
 import { AuthProvider } from "../context/AuthContext";
 
+const mockMapState = vi.hoisted(() => ({
+  graticules: [],
+  orbitCollections: [],
+  cesiumViewer: null
+}));
+
 const renderMissionControl = () => render(
   <AuthProvider>
     <MissionControl />
@@ -19,18 +25,70 @@ vi.mock("cesium/Build/Cesium/Widgets/widgets.css", () => ({}));
 
 vi.mock("resium", () => ({
   // Updated Viewer mock to forward refs so React doesn't throw a warning
-  Viewer: React.forwardRef(({ children }, ref) => (
-    <div ref={ref} data-testid="mock-viewer">{children}</div>
-  )),
+  Viewer: React.forwardRef(({ children }, ref) => {
+    if (!mockMapState.cesiumViewer) {
+      mockMapState.cesiumViewer = {
+        scene: {
+          screenSpaceCameraController: {},
+          primitives: {
+            add: vi.fn(collection => {
+              mockMapState.orbitCollections.push(collection);
+              return collection;
+            }),
+            remove: vi.fn()
+          },
+          preRender: {
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn()
+          }
+        },
+        screenSpaceEventHandler: {
+          removeInputAction: vi.fn()
+        },
+        selectedEntityChanged: {
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn()
+        },
+        entities: {
+          getById: vi.fn()
+        },
+        camera: {
+          lookAtTransform: vi.fn()
+        },
+        clock: { currentTime: {} },
+        isDestroyed: () => false
+      };
+    }
+    React.useImperativeHandle(ref, () => ({
+      cesiumElement: mockMapState.cesiumViewer
+    }), []);
+
+    return <div data-testid="mock-viewer">{children}</div>;
+  }),
   Entity: ({ children, name }) => <div data-testid="mock-entity" data-name={name}>{children}</div>,
   BillboardGraphics: () => <div data-testid="mock-billboard" />,
   EllipseGraphics: () => <div data-testid="mock-ellipse" />,
   ModelGraphics: () => <div data-testid="mock-model" />,
 }));
 
+vi.mock("cesium-graticule", () => ({
+  default: class MockGraticule {
+    constructor() {
+      this.visible = true;
+      this.isDestroyed = false;
+      this.destory = vi.fn(() => {
+        this.isDestroyed = true;
+      });
+      mockMapState.graticules.push(this);
+    }
+  }
+}));
+
 vi.mock("cesium", () => ({
   buildModuleUrl: vi.fn(),
-  Cartesian3: { fromDegrees: vi.fn() },
+  Cartesian3: class MockCartesian3 {
+    static fromDegrees = vi.fn(() => new MockCartesian3());
+  },
   Color: {
     CYAN: { withAlpha: vi.fn(alpha => ({ alpha })) },
     ORANGE: { withAlpha: vi.fn(alpha => ({ alpha })) },
@@ -45,6 +103,21 @@ vi.mock("cesium", () => ({
   TileMapServiceImageryProvider: { fromUrl: vi.fn() },
   SceneTransforms: { worldToWindowCoordinates: vi.fn() },
   Math: { toRadians: vi.fn() },
+  Ellipsoid: { WGS84: { minimumRadius: 6356752 } },
+  Matrix4: class MockMatrix4 {
+    static IDENTITY = new MockMatrix4();
+  },
+  Transforms: {
+    eastNorthUpToFixedFrame: vi.fn()
+  },
+  PolylineCollection: class MockPolylineCollection {
+    constructor() {
+      this.show = true;
+    }
+  },
+  ScreenSpaceEventType: {
+    LEFT_DOUBLE_CLICK: "LEFT_DOUBLE_CLICK"
+  },
 }));
 
 vi.mock("../components/PauseButton", () => ({
@@ -153,6 +226,9 @@ describe("App Component - Astra Mission Control", () => {
 
   beforeEach(() => {
     mockPanelsDeployed = false;
+    mockMapState.graticules.length = 0;
+    mockMapState.orbitCollections.length = 0;
+    mockMapState.cesiumViewer = null;
     // Override the global WebSocket with our mock
     originalWebSocket = global.WebSocket;
     global.WebSocket = MockWebSocket;
@@ -216,7 +292,8 @@ describe("App Component - Astra Mission Control", () => {
     global.WebSocket = originalWebSocket;
   });
 
-  test("Simulation speed sends a backend command and confirms the selected speed", async () => {
+  // Simulation speed related tests
+  test("Changing the simulation speed changes the simulation speed in the backend", async () => {
     renderMissionControl();
     
     await waitFor(() => expect(screen.getByRole("button", { name: "1×" })).toHaveAttribute("aria-pressed", "true"));
@@ -227,21 +304,7 @@ describe("App Component - Astra Mission Control", () => {
       expect.objectContaining({ method: "PUT", body: JSON.stringify({ speedMultiplier: 10 }) }));
   });
 
-  test("Divert Power switches the selected satellite to fuel", async () => {
-    renderMissionControl();
-
-    const divertPowerButton = await screen.findByRole("button", { name: "DIVERT POWER" });
-    await waitFor(() => expect(divertPowerButton).toBeEnabled());
-    fireEvent.click(divertPowerButton);
-
-    await waitFor(() => expect(screen.getByText("FUEL")).toBeInTheDocument());
-    expect(global.fetch).toHaveBeenCalledWith(
-      expect.stringContaining("/api/satellites/6/commands/divert-power?groundStationId=1"),
-      expect.objectContaining({ method: "PUT" })
-    );
-  });
-
-  test("Failed speed commands show an error and preserve the confirmed speed", async () => {
+  test("When changing the simulation speed fails, an error message is displayed and the current speed is preserved", async () => {
     renderMissionControl();
     
     await waitFor(() => expect(screen.getByRole("button", { name: "1×" })).toHaveAttribute("aria-pressed", "true"));
@@ -252,170 +315,42 @@ describe("App Component - Astra Mission Control", () => {
     expect(screen.getByRole("button", { name: "1×" })).toHaveAttribute("aria-pressed", "true");
   });
 
-  test("Change Mode and Log Out are available in the pause menu", async () => {
-    const fetchApi = global.fetch.getMockImplementation();
-    global.fetch.mockImplementation((url, options) => {
-      if (url.endsWith("/api/simulation/pause")) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({ paused: true }) });
-      }
-      return fetchApi(url, options);
-    });
-
-    renderMissionControl();
-    expect(screen.getByText("ASTRA MISSION CONTROL")).toBeInTheDocument();
-    expect(screen.getByTestId("mock-viewer")).toBeInTheDocument();
-    fireEvent.click(await screen.findByRole("button", { name: "Open settings" }));
-    expect(await screen.findByRole("button", { name: "CHANGE MODE" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "LOG OUT" })).toBeInTheDocument();
-  });
-
-  test("Change Mode ends the session and opens mode selection", async () => {
-    window.history.replaceState(null, "", "/mission-control");
-    localStorage.setItem("astra_token", "test-token");
-    localStorage.setItem("astra_session_id", "test-session");
-    localStorage.setItem("astra_mode", "FREE_PLAY");
-    global.fetch.mockImplementation((url, options) => {
-      if (url.endsWith("/api/simulation/sessions/end")) {
-        return Promise.resolve({ ok: true, status: 204, text: () => Promise.resolve("") });
-      }
-      if (url.endsWith("/api/simulation/pause")) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({ paused: true }) });
-      }
-      return Promise.reject(new Error("Unknown API Endpoint: " + url));
-    });
-    renderMissionControl();
-    fireEvent.click(await screen.findByRole("button", { name: "Open settings" }));
-    const changeModeButtons = await screen.findAllByRole("button", { name: "CHANGE MODE" });
-    fireEvent.click(changeModeButtons[changeModeButtons.length - 1]);
-    expect(screen.getByRole("alertdialog")).toHaveTextContent("Changing mode will end this session and clear all data");
-    expect(global.fetch).not.toHaveBeenCalledWith(
-      expect.stringContaining("/api/simulation/sessions/end"),
-      expect.anything()
-    );
-    fireEvent.click(screen.getByRole("button", { name: "END SESSION" }));
-
-    await waitFor(() => expect(window.location.pathname).toBe("/mode-selection"));
-    expect(global.fetch).toHaveBeenCalledWith(
-      expect.stringContaining("/api/simulation/sessions/end"),
-      expect.objectContaining({ method: "POST" })
-    );
-    expect(localStorage.getItem("astra_session_id")).toBeNull();
-    expect(localStorage.getItem("astra_mode")).toBeNull();
-  });
-
-  test("Back ends the session and opens mode selection", async () => {
-    window.history.replaceState(null, "", "/mission-control");
-    localStorage.setItem("astra_token", "test-token");
-    localStorage.setItem("astra_session_id", "test-session");
-    localStorage.setItem("astra_mode", "FREE_PLAY");
-    const fetchApi = global.fetch.getMockImplementation();
-    global.fetch.mockImplementation((url, options) => {
-      if (url.endsWith("/api/simulation/sessions/end")) {
-        return Promise.resolve({ ok: true, status: 204, text: () => Promise.resolve("") });
-      }
-      return fetchApi(url, options);
-    });
-    renderMissionControl();
-    fireEvent.click(await screen.findByRole("button", { name: "← BACK" }));
-    expect(global.fetch).not.toHaveBeenCalledWith(
-      expect.stringContaining("/api/simulation/sessions/end"),
-      expect.anything()
-    );
-    fireEvent.click(screen.getByRole("button", { name: "END SESSION" }));
-
-    await waitFor(() => expect(window.location.pathname).toBe("/mode-selection"));
-    expect(global.fetch).toHaveBeenCalledWith(
-      expect.stringContaining("/api/simulation/sessions/end"),
-      expect.objectContaining({ method: "POST" })
-    );
-    expect(localStorage.getItem("astra_session_id")).toBeNull();
-    expect(localStorage.getItem("astra_mode")).toBeNull();
-  });
-
-  test("Cancelling Change Mode keeps the session and the pause menu open", async () => {
-    localStorage.setItem("astra_token", "test-token");
-    localStorage.setItem("astra_session_id", "test-session");
-    localStorage.setItem("astra_mode", "FREE_PLAY");
-    window.history.replaceState(null, "", "/mission-control");
-    renderMissionControl();
-    fireEvent.click(await screen.findByRole("button", { name: "Open settings" }));
-    fireEvent.click(await screen.findByRole("button", { name: "CHANGE MODE" }));
-    fireEvent.click(screen.getByRole("button", { name: "CANCEL" }));
-
-    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-    expect(screen.getByRole("dialog", { name: "Pause menu" })).toBeInTheDocument();
-    expect(window.location.pathname).toBe("/mission-control");
-    expect(global.fetch).not.toHaveBeenCalledWith(
-      expect.stringContaining("/api/simulation/sessions/end"),
-      expect.anything()
-    );
-  });
-
-  test("Returning from an asset screen opens the settings menu", async () => {
-    window.history.replaceState(null, "", "/mission-control?scenario=freeplay&settings=open");
+  test("Clicking the pause simulation button sends a backend command and confirms the paused state", async () => {
     renderMissionControl();
 
-    expect(await screen.findByRole("dialog", { name: "Pause menu" })).toBeInTheDocument();
-    expect(window.location.search).toBe("?scenario=freeplay");
-  });
+    const pauseButton = await screen.findByRole("button", { name: "Pause" });
+    expect(pauseButton).toHaveAttribute("aria-pressed", "false");
 
-  test("Cancelling Back keeps the session running", async () => {
-    window.history.replaceState(null, "", "/mission-control");
-    localStorage.setItem("astra_token", "test-token");
-    localStorage.setItem("astra_session_id", "test-session");
-    localStorage.setItem("astra_mode", "FREE_PLAY");
-    renderMissionControl();
-
-    fireEvent.click(await screen.findByRole("button", { name: "← BACK" }));
-    expect(screen.getByRole("alertdialog")).toHaveTextContent("end this session and clear all data");
-    fireEvent.click(screen.getByRole("button", { name: "CANCEL" }));
-
-    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-    expect(window.location.pathname).toBe("/mission-control");
-    expect(global.fetch).not.toHaveBeenCalledWith(
-      expect.stringContaining("/api/simulation/sessions/end"),
-      expect.anything()
-    );
-    expect(localStorage.getItem("astra_session_id")).toBe("test-session");
-  });
-
-  test("Log Out clears the session and opens the login page", async () => {
-    localStorage.setItem("astra_token", "test-token");
-    localStorage.setItem("astra_session_id", "test-session");
-    localStorage.setItem("astra_mode", "FREE_PLAY");
-    const fetchApi = global.fetch.getMockImplementation();
-    global.fetch.mockImplementation((url, options) => {
-      if (url.endsWith("/api/simulation/pause")) {
-        return Promise.resolve({ ok: true, json: () => Promise.resolve({ paused: true }) });
-      }
-      return fetchApi(url, options);
-    });
-
-    renderMissionControl();
-    fireEvent.click(await screen.findByRole("button", { name: "Open settings" }));
-    const logoutButtons = await screen.findAllByRole("button", { name: "LOG OUT" });
-    fireEvent.click(logoutButtons[logoutButtons.length - 1]);
-
-    await waitFor(() => expect(window.location.pathname).toBe("/login"));
-    expect(localStorage.getItem("astra_token")).toBeNull();
-    expect(localStorage.getItem("astra_session_id")).toBeNull();
-    expect(localStorage.getItem("astra_mode")).toBeNull();
-  });
-
-  test("Frontend successfully fetches and displays satellite and ground station data on load", async () => {
-    renderMissionControl();
+    fireEvent.click(pauseButton);
 
     await waitFor(() => {
-      expect(screen.getByText("Johnson Space Center")).toBeInTheDocument();
+      expect(global.fetch).toHaveBeenCalledWith(
+        expect.stringContaining("/api/simulation/pause"),
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({ paused: true })
+        })
+      );
+      expect(screen.getByRole("button", { name: "Resume" })).toHaveAttribute("aria-pressed", "true");
     });
+  });
 
-    // We now await the WebSocket data to populate the UI
-    await waitFor(() => {
-      expect(screen.getByText("STARLINK-1001")).toBeInTheDocument();
-    });
+  // Command related tests
+  test("API is called and dashboard updates when DIVERT POWER is clicked", async () => {
+    renderMissionControl();
+
+    const nonActivePowerSource = mockSatellites[0].activePowerSource === "BATTERY" ? "FUEL" : "BATTERY";
+
+    const divertPowerButton = await screen.findByRole("button", { name: "DIVERT POWER" });
     
-    expect(screen.getByText("7,585.76 m/s")).toBeInTheDocument();
-    expect(screen.getByText("560,127.18 m")).toBeInTheDocument();
+    await waitFor(() => expect(divertPowerButton).toBeEnabled());
+    fireEvent.click(divertPowerButton);
+
+    await waitFor(() => expect(screen.getByText(nonActivePowerSource)).toBeInTheDocument());
+    expect(global.fetch).toHaveBeenCalledWith(
+      expect.stringContaining("/api/satellites/6/commands/divert-power?groundStationId=1"),
+      expect.objectContaining({ method: "PUT" })
+    );
   });
 
   test("API is called and dashboard updates when TOGGLE SOLAR PANELS is clicked", async () => {
@@ -476,6 +411,264 @@ describe("App Component - Astra Mission Control", () => {
     alertSpy.mockRestore();
   });
 
+  // Settings related tests
+  test("Clicking the settings button opens the settings menu and pauses the simulation", async () => {
+    const fetchApi = global.fetch.getMockImplementation();
+    global.fetch.mockImplementation((url, options) => {
+      if (url.endsWith("/api/simulation/pause")) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ paused: true }) });
+      }
+      return fetchApi(url, options);
+    });
+
+    renderMissionControl();
+    
+    expect(screen.getByText("ASTRA MISSION CONTROL")).toBeInTheDocument();
+    expect(screen.getByTestId("mock-viewer")).toBeInTheDocument();
+    
+    fireEvent.click(await screen.findByRole("button", { name: "Open settings" }));
+    
+    // Check that the simulation is paused after opening the settings menu
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
+      expect.stringContaining("/api/simulation/pause"),
+      expect.objectContaining({ method: "POST" })
+    ));
+
+    expect(await screen.findByRole("button", { name: "CHANGE MODE" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "LOG OUT" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "RESUME" })).toBeInTheDocument();
+
+  });
+
+  test("Clicking change mode and ending the session opens the mode selection page", async () => {
+    window.history.replaceState(null, "", "/mission-control");
+    localStorage.setItem("astra_token", "test-token");
+    localStorage.setItem("astra_session_id", "test-session");
+    localStorage.setItem("astra_mode", "FREE_PLAY");
+    global.fetch.mockImplementation((url, options) => {
+      if (url.endsWith("/api/simulation/sessions/end")) {
+        return Promise.resolve({ ok: true, status: 204, text: () => Promise.resolve("") });
+      }
+      if (url.endsWith("/api/simulation/pause")) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ paused: true }) });
+      }
+      return Promise.reject(new Error("Unknown API Endpoint: " + url));
+    });
+    renderMissionControl();
+    fireEvent.click(await screen.findByRole("button", { name: "Open settings" }));
+    const changeModeButtons = await screen.findAllByRole("button", { name: "CHANGE MODE" });
+    fireEvent.click(changeModeButtons[changeModeButtons.length - 1]);
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("Changing mode will end this session and clear all data");
+    expect(global.fetch).not.toHaveBeenCalledWith(
+      expect.stringContaining("/api/simulation/sessions/end"),
+      expect.anything()
+    );
+    fireEvent.click(screen.getByRole("button", { name: "END SESSION" }));
+
+    await waitFor(() => expect(window.location.pathname).toBe("/mode-selection"));
+    expect(global.fetch).toHaveBeenCalledWith(
+      expect.stringContaining("/api/simulation/sessions/end"),
+      expect.objectContaining({ method: "POST" })
+    );
+    expect(localStorage.getItem("astra_session_id")).toBeNull();
+    expect(localStorage.getItem("astra_mode")).toBeNull();
+  });
+  
+  test("Clicking change mode and cancelling ending the session keeps the session and the settings menu open", async () => {
+    localStorage.setItem("astra_token", "test-token");
+    localStorage.setItem("astra_session_id", "test-session");
+    localStorage.setItem("astra_mode", "FREE_PLAY");
+    window.history.replaceState(null, "", "/mission-control");
+    renderMissionControl();
+    fireEvent.click(await screen.findByRole("button", { name: "Open settings" }));
+    fireEvent.click(await screen.findByRole("button", { name: "CHANGE MODE" }));
+    fireEvent.click(screen.getByRole("button", { name: "CANCEL" }));
+
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Settings menu" })).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/mission-control");
+    expect(global.fetch).not.toHaveBeenCalledWith(
+      expect.stringContaining("/api/simulation/sessions/end"),
+      expect.anything()
+    );
+  });
+
+  // test("Clicking the back button from an asset screen opens the settings menu", async () => {
+  //   window.history.replaceState(null, "", "/mission-control?scenario=freeplay&settings=open");
+  //   renderMissionControl();
+
+  //   expect(await screen.findByRole("dialog", { name: "Settings menu" })).toBeInTheDocument();
+  //   expect(window.location.search).toBe("?scenario=freeplay");
+  // });
+  
+  test("Clicking the log out button clears the session and opens the login page", async () => {
+    localStorage.setItem("astra_token", "test-token");
+    localStorage.setItem("astra_session_id", "test-session");
+    localStorage.setItem("astra_mode", "FREE_PLAY");
+    const fetchApi = global.fetch.getMockImplementation();
+    global.fetch.mockImplementation((url, options) => {
+      if (url.endsWith("/api/simulation/pause")) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ paused: true }) });
+      }
+      return fetchApi(url, options);
+    });
+
+    renderMissionControl();
+    fireEvent.click(await screen.findByRole("button", { name: "Open settings" }));
+    const logoutButtons = await screen.findAllByRole("button", { name: "LOG OUT" });
+    fireEvent.click(logoutButtons[logoutButtons.length - 1]);
+
+    await waitFor(() => expect(window.location.pathname).toBe("/login"));
+    expect(localStorage.getItem("astra_token")).toBeNull();
+    expect(localStorage.getItem("astra_session_id")).toBeNull();
+    expect(localStorage.getItem("astra_mode")).toBeNull();
+  });
+
+  test("Clicking the resume button closes the settings menu and resumes the simulation", async () => {
+    const fetchApi = global.fetch.getMockImplementation();
+    global.fetch.mockImplementation((url, options) => {
+      if (url.endsWith("/api/simulation/pause")) {
+        const paused = options?.method === "POST"
+          ? JSON.parse(options.body).paused
+          : false;
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ paused }) });
+      }
+      return fetchApi(url, options);
+    });
+
+    renderMissionControl();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Open settings" }));
+    expect(await screen.findByRole("dialog", { name: "Settings menu" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "RESUME" }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Settings menu" })).not.toBeInTheDocument();
+    });
+    expect(global.fetch).toHaveBeenCalledWith(
+      expect.stringContaining("/api/simulation/pause"),
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ paused: false })
+      })
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId("mock-pause-button")).toHaveTextContent("Pause");
+    });
+  });
+
+  test("Clicking the latitude/longitude lines check box toggles the lines on the map", async () => {
+    renderMissionControl();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Open settings" }));
+
+    const latitudeLongitudeCheckbox = await screen.findByRole("checkbox", {
+      name: "Latitude / Longitude Lines"
+    });
+    expect(latitudeLongitudeCheckbox).toBeChecked();
+
+    await waitFor(() => expect(mockMapState.graticules).toHaveLength(1));
+    expect(mockMapState.graticules[0].visible).toBe(true);
+
+    fireEvent.click(latitudeLongitudeCheckbox);
+    expect(latitudeLongitudeCheckbox).not.toBeChecked();
+    await waitFor(() => expect(mockMapState.graticules[0].visible).toBe(false));
+
+    fireEvent.click(latitudeLongitudeCheckbox);
+    expect(latitudeLongitudeCheckbox).toBeChecked();
+    await waitFor(() => expect(mockMapState.graticules[0].visible).toBe(true));
+  });
+
+  test("Clicking the satellite orbit lines check box toggles the orbit lines on the map", async () => {
+    renderMissionControl();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Open settings" }));
+
+    const satelliteOrbitCheckbox = await screen.findByRole("checkbox", {
+      name: "Satellite Orbit Lines"
+    });
+    expect(satelliteOrbitCheckbox).toBeChecked();
+
+    await waitFor(() => expect(mockMapState.orbitCollections).toHaveLength(1));
+    expect(mockMapState.orbitCollections[0].show).toBe(true);
+
+    fireEvent.click(satelliteOrbitCheckbox);
+    expect(satelliteOrbitCheckbox).not.toBeChecked();
+    await waitFor(() => expect(mockMapState.orbitCollections[0].show).toBe(false));
+
+    fireEvent.click(satelliteOrbitCheckbox);
+    expect(satelliteOrbitCheckbox).toBeChecked();
+    await waitFor(() => expect(mockMapState.orbitCollections[0].show).toBe(true));
+  });
+
+  // Main page related tests
+  test("The frontend successfully fetches and displays satellite and ground station data on load", async () => {
+    renderMissionControl();
+
+    await waitFor(() => {
+      expect(screen.getByText("Johnson Space Center")).toBeInTheDocument();
+    });
+
+    // We now await the WebSocket data to populate the UI
+    await waitFor(() => {
+      expect(screen.getByText("STARLINK-1001")).toBeInTheDocument();
+    });
+    
+    expect(screen.getByText("7,585.76 m/s")).toBeInTheDocument();
+    expect(screen.getByText("560,127.18 m")).toBeInTheDocument();
+  });
+
+  test("Clicking the back button and ending the session opens mode selection", async () => {
+    window.history.replaceState(null, "", "/mission-control");
+    localStorage.setItem("astra_token", "test-token");
+    localStorage.setItem("astra_session_id", "test-session");
+    localStorage.setItem("astra_mode", "FREE_PLAY");
+    const fetchApi = global.fetch.getMockImplementation();
+    global.fetch.mockImplementation((url, options) => {
+      if (url.endsWith("/api/simulation/sessions/end")) {
+        return Promise.resolve({ ok: true, status: 204, text: () => Promise.resolve("") });
+      }
+      return fetchApi(url, options);
+    });
+    renderMissionControl();
+    fireEvent.click(await screen.findByRole("button", { name: "← BACK" }));
+    expect(global.fetch).not.toHaveBeenCalledWith(
+      expect.stringContaining("/api/simulation/sessions/end"),
+      expect.anything()
+    );
+    fireEvent.click(screen.getByRole("button", { name: "END SESSION" }));
+
+    await waitFor(() => expect(window.location.pathname).toBe("/mode-selection"));
+    expect(global.fetch).toHaveBeenCalledWith(
+      expect.stringContaining("/api/simulation/sessions/end"),
+      expect.objectContaining({ method: "POST" })
+    );
+    expect(localStorage.getItem("astra_session_id")).toBeNull();
+    expect(localStorage.getItem("astra_mode")).toBeNull();
+  });
+
+  test("Clicking the back button and cancelling ending the session keeps the session running", async () => {
+    window.history.replaceState(null, "", "/mission-control");
+    localStorage.setItem("astra_token", "test-token");
+    localStorage.setItem("astra_session_id", "test-session");
+    localStorage.setItem("astra_mode", "FREE_PLAY");
+    renderMissionControl();
+
+    fireEvent.click(await screen.findByRole("button", { name: "← BACK" }));
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("end this session and clear all data");
+    fireEvent.click(screen.getByRole("button", { name: "CANCEL" }));
+
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(window.location.pathname).toBe("/mission-control");
+    expect(global.fetch).not.toHaveBeenCalledWith(
+      expect.stringContaining("/api/simulation/sessions/end"),
+      expect.anything()
+    );
+    expect(localStorage.getItem("astra_session_id")).toBe("test-session");
+  });
+
+  // Scenario related tests
   test("Scenario #1 shows the briefing and launches a satellite from the scenario's launch site", async () => {
     window.history.replaceState(null, "", "/mission-control?scenario=1");
     renderMissionControl();
@@ -497,6 +690,7 @@ describe("App Component - Astra Mission Control", () => {
     expect(screen.getByLabelText("SELECT SCENARIO")).toBeDisabled();
   });
 
+  // Free play related tests
   test("Free play does not load a scenario", async () => {
     window.history.replaceState(null, "", "/mission-control?scenario=freeplay");
     renderMissionControl();

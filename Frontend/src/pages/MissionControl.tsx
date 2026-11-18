@@ -1098,7 +1098,7 @@ function Main() {
               <div className="fixed inset-0 z-9999 grid place-items-center bg-black/80 backdrop-blur-sm p-4">
                 
                 {/* Updated Menu Container with your color, blur, and background styles */}
-                <div role="dialog" aria-label="Pause menu" className="flex flex-col gap-6 w-[90vw] max-w-sm border border-slate-700 bg-slate-900/80 backdrop-blur-md p-5 text-slate-200 shadow-lg rounded-lg">
+                <div role="dialog" aria-label="Settings menu" className="flex flex-col gap-6 w-[90vw] max-w-sm border border-slate-700 bg-slate-900/80 backdrop-blur-md p-5 text-slate-200 shadow-lg rounded-lg">
                   
                   {/* DISPLAY SECTION */}
                   <div className="flex flex-col shrink-0">
