@@ -1,5 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { Cartesian3, Math as CesiumMath, Matrix4, type Camera, type Viewer } from "cesium";
+import {
+  FaArrowDown,
+  FaArrowLeft,
+  FaArrowRight,
+  FaArrowUp,
+  FaHome,
+  FaMinus,
+  FaPlus,
+  FaQuestion,
+  FaSatellite,
+} from "react-icons/fa";
 
 const EARTH_RADIUS_M = 6_371_000;
 // Height used when zooming back out to see the whole globe
@@ -158,20 +169,36 @@ export default function GlobeNavigation({ viewer, focusEntityId }: GlobeNavigati
       <div className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900/80 p-2 shadow-lg backdrop-blur-md">
         <div className="grid grid-cols-3 gap-1">
           <span />
-          <button type="button" className={buttonClass} onClick={() => rotate(viewer, "up")} aria-label="Rotate up" title="Rotate up (↑ / W)">▲</button>
+          <button type="button" className={buttonClass} onClick={() => rotate(viewer, "up")} aria-label="Rotate up" title="Rotate up (↑ / W)">
+            <FaArrowUp aria-hidden="true" />
+          </button>
           <span />
-          <button type="button" className={buttonClass} onClick={() => rotate(viewer, "left")} aria-label="Rotate left" title="Rotate left (← / A)">◀</button>
-          <button type="button" className={buttonClass} onClick={() => resetView(viewer)} aria-label="Whole-globe view" title="Whole-globe view (H)">⌂</button>
-          <button type="button" className={buttonClass} onClick={() => rotate(viewer, "right")} aria-label="Rotate right" title="Rotate right (→ / D)">▶</button>
+          <button type="button" className={buttonClass} onClick={() => rotate(viewer, "left")} aria-label="Rotate left" title="Rotate left (← / A)">
+            <FaArrowLeft aria-hidden="true" />
+          </button>
+          <button type="button" className={buttonClass} onClick={() => resetView(viewer)} aria-label="Whole-globe view" title="Whole-globe view (H)">
+            <FaHome aria-hidden="true" />
+          </button>
+          <button type="button" className={buttonClass} onClick={() => rotate(viewer, "right")} aria-label="Rotate right" title="Rotate right (→ / D)">
+            <FaArrowRight aria-hidden="true" />
+          </button>
           <span />
-          <button type="button" className={buttonClass} onClick={() => rotate(viewer, "down")} aria-label="Rotate down" title="Rotate down (↓ / S)">▼</button>
+          <button type="button" className={buttonClass} onClick={() => rotate(viewer, "down")} aria-label="Rotate down" title="Rotate down (↓ / S)">
+            <FaArrowDown aria-hidden="true" />
+          </button>
           <span />
         </div>
 
         <div className="flex flex-col gap-1">
-          <button type="button" className={buttonClass} onClick={() => zoom(viewer, "in")} aria-label="Zoom in" title="Zoom in (+)">+</button>
-          <button type="button" className={buttonClass} onClick={() => zoom(viewer, "out")} aria-label="Zoom out" title="Zoom out (−)">−</button>
-          <button type="button" className={buttonClass} onClick={() => focusSatellite(viewer, focusEntityId)} disabled={!focusEntityId} aria-label="Follow selected satellite" title="Follow selected satellite (F)">◎</button>
+          <button type="button" className={buttonClass} onClick={() => zoom(viewer, "in")} aria-label="Zoom in" title="Zoom in (+)">
+            <FaPlus aria-hidden="true" />
+          </button>
+          <button type="button" className={buttonClass} onClick={() => zoom(viewer, "out")} aria-label="Zoom out" title="Zoom out (−)">
+            <FaMinus aria-hidden="true" />
+          </button>
+          <button type="button" className={buttonClass} onClick={() => focusSatellite(viewer, focusEntityId)} disabled={!focusEntityId} aria-label="Follow selected satellite" title="Follow selected satellite (F)">
+            <FaSatellite aria-hidden="true" />
+          </button>
         </div>
 
         <button
@@ -183,7 +210,7 @@ export default function GlobeNavigation({ viewer, focusEntityId }: GlobeNavigati
           aria-label="Show globe controls"
           title="Globe controls"
         >
-          ?
+          <FaQuestion aria-hidden="true" />
         </button>
       </div>
     </div>
