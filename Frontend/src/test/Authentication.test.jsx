@@ -17,7 +17,7 @@ describe("authentication routing", () => {
     vi.restoreAllMocks();
   });
 
-  test("successful sign in opens mode selection even if the server returns an active session", async () => {
+  test("Successfully logging in opens the mode selection menu even if the server returns an active session", async () => {
     window.history.replaceState(null, "", "/login");
     localStorage.setItem("astra_session_id", "old-session");
     localStorage.setItem("astra_mode", "FREE_PLAY");
@@ -50,7 +50,7 @@ describe("authentication routing", () => {
     expect(localStorage.getItem("astra_mode")).toBeNull();
   });
 
-  test("a rejected saved token opens the login page", async () => {
+  test("An expired session token opens the login page", async () => {
     localStorage.setItem("astra_token", "expired-token");
     localStorage.setItem("astra_session_id", "old-session");
     localStorage.setItem("astra_mode", "FREE_PLAY");
@@ -71,7 +71,7 @@ describe("authentication routing", () => {
     expect(localStorage.getItem("astra_session_id")).toBeNull();
   });
 
-  test("a saved token stays logged in when the server can't be reached", async () => {
+  test("A saved token keeps the user logged in when the server can't be reached", async () => {
     localStorage.setItem("astra_token", "auth-token");
     global.fetch = vi.fn().mockRejectedValue(new Error("Network down"));
 
@@ -86,7 +86,7 @@ describe("authentication routing", () => {
     expect(localStorage.getItem("astra_token")).toBe("auth-token");
   });
 
-  test("the root stays in the simulation while one is running", async () => {
+  test("Navigating to the root path while logged in displays the Mission Control screen", async () => {
     localStorage.setItem("astra_token", "auth-token");
     localStorage.setItem("astra_session_id", "running-session");
     localStorage.setItem("astra_mode", "FREE_PLAY");
@@ -103,7 +103,7 @@ describe("authentication routing", () => {
     expect(window.location.pathname).toBe("/");
   });
 
-  test("Log Out on mode selection clears the token and opens the login page", async () => {
+  test("Logging out from the mode selection clears the token and opens the login page", async () => {
     localStorage.setItem("astra_token", "auth-token");
 
     render(
