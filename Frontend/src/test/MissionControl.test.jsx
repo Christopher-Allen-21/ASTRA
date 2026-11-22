@@ -122,7 +122,12 @@ vi.mock("cesium", () => ({
 
 vi.mock("../components/PauseButton", () => ({
   default: ({ isPaused, onToggle }) => (
-    <button data-testid="mock-pause-button" onClick={() => onToggle(!isPaused)}>
+    <button
+      data-testid="mock-pause-button"
+      aria-pressed={isPaused}
+      aria-label={isPaused ? "Resume" : "Pause"}
+      onClick={() => onToggle(!isPaused)}
+    >
       {isPaused ? "Play" : "Pause"}
     </button>
   )
@@ -493,14 +498,6 @@ describe("App Component - Astra Mission Control", () => {
     );
   });
 
-  // test("Clicking the back button from an asset screen opens the settings menu", async () => {
-  //   window.history.replaceState(null, "", "/mission-control?scenario=freeplay&settings=open");
-  //   renderMissionControl();
-
-  //   expect(await screen.findByRole("dialog", { name: "Settings menu" })).toBeInTheDocument();
-  //   expect(window.location.search).toBe("?scenario=freeplay");
-  // });
-  
   test("Clicking the log out button clears the session and opens the login page", async () => {
     localStorage.setItem("astra_token", "test-token");
     localStorage.setItem("astra_session_id", "test-session");
