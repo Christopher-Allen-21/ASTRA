@@ -31,7 +31,7 @@ describe("guest mode", () => {
 
     withAuth(<App />);
 
-    expect(screen.getByText(/Guest progress isn't saved/)).toBeInTheDocument();
+    expect(screen.getByText(/Guest progress will not be saved/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "PLAY AS GUEST" }));
 
     await waitFor(() => {
