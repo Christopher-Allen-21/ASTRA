@@ -11,10 +11,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 public class AuthService {
+
+    public static final String GUEST_USERNAME_PREFIX = "guest-";
 
     private final UserRepository userRepository;
     private final SimulationSessionRepository simulationSessionRepository;
@@ -46,6 +50,9 @@ public class AuthService {
         }
 
         String normalizedUsername = username.trim();
+        if (normalizedUsername.toLowerCase(Locale.ROOT).startsWith(GUEST_USERNAME_PREFIX)) {
+            throw new IllegalArgumentException("Usernames starting with '" + GUEST_USERNAME_PREFIX + "' are reserved for guests");
+        }
         if (userRepository.existsByUsername(normalizedUsername)) {
             throw new IllegalArgumentException("Username '" + normalizedUsername + "' is already taken");
         }
@@ -53,6 +60,22 @@ public class AuthService {
         String hashedPassword = passwordEncoder.encode(password);
         User newUser = new User(normalizedUsername, hashedPassword);
         return userRepository.save(newUser);
+    }
+
+    /**
+     * Creates a throwaway guest account. Its password is random and never returned, so the account can
+     * only be used through the returned token.
+     */
+    @Transactional
+    public User createGuestUser() {
+        String username;
+        do {
+            username = GUEST_USERNAME_PREFIX + UUID.randomUUID().toString().substring(0, 8);
+        } while (userRepository.existsByUsername(username));
+
+        User guest = new User(username, passwordEncoder.encode(UUID.randomUUID().toString()));
+        guest.setGuest(true);
+        return userRepository.save(guest);
     }
 
     /**

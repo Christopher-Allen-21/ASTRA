@@ -10,4 +10,5 @@ public class AuthResponse {
     private String username;
     private String activeSessionId;
     private String mode;
+    private boolean guest;
 }
