@@ -35,6 +35,11 @@ public class MissionDebriefService {
         if (session.getUser() == null || !username.equals(session.getUser().getUsername())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not authorized to view this debrief");
         }
+        return debriefFor(session);
+    }
+
+    // The debrief of a finished mission, or empty while the mission is still running or there is none
+    public Optional<MissionDebriefResponse> debriefFor(SimulationSession session) {
         MissionRun missionRun = session.getMissionRun();
         if (missionRun == null) {
             return Optional.empty();

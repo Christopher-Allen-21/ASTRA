@@ -56,14 +56,17 @@ public class SimulationSessionController {
     }
 
 
+    // Responds 200 with the mission debrief when a guest ends a finished mission, as the guest's
+    // session is deleted and the debrief can't be fetched afterwards; otherwise 204
     @PostMapping("/end")
-    public ResponseEntity<Void> endSession(Authentication authentication) {
+    public ResponseEntity<?> endSession(Authentication authentication) {
         if (authentication == null || !authentication.isAuthenticated()) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
         }
 
-        simulationSessionService.endActiveSession(authentication.getName());
-        return ResponseEntity.noContent().build();
+        return simulationSessionService.endActiveSession(authentication.getName())
+                .<ResponseEntity<?>>map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     private SimulationSessionResponse toResponse(SimulationSession session) {

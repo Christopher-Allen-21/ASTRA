@@ -14,7 +14,7 @@ import GlobeNavigation from "../components/GlobeNavigation";
 import { formatNumber } from "../utils/format";
 import ScenarioPanel, { type MissionRun, type Scenario } from "../components/ScenarioPanel";
 import { getSimulationReturnPath } from "../utils/navigation";
-import { useAuth } from "../context/AuthContext";
+import { GUEST_DEBRIEF_KEY, useAuth } from "../context/AuthContext";
 
 import { Viewer, Entity, BillboardGraphics, EllipseGraphics, ModelGraphics } from "resium";
 import Graticule from "cesium-graticule";
@@ -78,7 +78,7 @@ function getOffNadirAngle(satellitePosition: Cartesian3): number {
 function Main() {
   const apiUrl = API_URL;
   const wsUrl = WS_URL;
-  const { activeSessionId, setActiveSession, logout, authFetch: authenticatedFetch } = useAuth();
+  const { activeSessionId, setActiveSession, logout, isGuest, authFetch: authenticatedFetch } = useAuth();
 
   const [simulationSpeed, setSimulationSpeed] = useState<number | null>(null);
   const [speedPending, setSpeedPending] = useState(false);
@@ -93,7 +93,7 @@ function Main() {
   const [isChangingMode, setIsChangingMode] = useState(false);
   const [sessionActionError, setSessionActionError] = useState("");
   const [menuOpen, setMenuOpen] = useState(() => new URLSearchParams(window.location.search).get("settings") === "open");
-  const [endSessionAction, setEndSessionAction] = useState<"Going back" | "Changing mode" | null>(null);
+  const [endSessionAction, setEndSessionAction] = useState<"Going back" | "Changing mode" | "Leaving guest mode" | null>(null);
   const [showLatLongLines, setShowLatLongLines] = useState(true);
   const [showOrbitLines, setShowOrbitLines] = useState(true);
   const [cesiumViewer, setCesiumViewer] = useState<any>(null);
@@ -445,13 +445,17 @@ function Main() {
     debriefNavigated.current = true;
     setOpeningDebrief(true);
     try {
-      await authenticatedFetch(`${apiUrl}/api/simulation/sessions/end`, { method: "POST" });
+      const response = await authenticatedFetch(`${apiUrl}/api/simulation/sessions/end`, { method: "POST" });
+      // A guest's session is deleted when it ends, so the server hands back the debrief right away
+      if (isGuest && response.status === 200) {
+        sessionStorage.setItem(GUEST_DEBRIEF_KEY, JSON.stringify(await response.json()));
+      }
     } catch (error) {
       console.error("Failed to end simulation session", error);
     }
     const sessionId = activeSessionId || localStorage.getItem("astra_session_id");
     setActiveSession(null, null);
-    const target = sessionId ? `/debrief?sessionId=${encodeURIComponent(sessionId)}` : "/debrief";
+    const target = isGuest ? "/debrief?guest=1" : sessionId ? `/debrief?sessionId=${encodeURIComponent(sessionId)}` : "/debrief";
     window.location.assign(target);
   };
 
@@ -1034,6 +1038,7 @@ function Main() {
             <p id="mission-result-message" className="text-sm text-slate-300">
               {mission?.score != null && <span className="block font-mono text-base text-slate-100">Score: {formatNumber(mission.score, 1)}</span>}
               The simulation keeps running. Open the debrief whenever you're ready.
+              {isGuest && <span className="mt-2 block text-xs text-amber-300">Guest mode: this result won't be saved or added to the leaderboard.</span>}
             </p>
             <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
               <button type="button" autoFocus onClick={openDebrief} disabled={openingDebrief} className="rounded border border-blue-500 bg-blue-600 px-4 py-2 text-xs font-bold tracking-wider transition-colors hover:bg-blue-500 disabled:opacity-50">
@@ -1056,7 +1061,12 @@ function Main() {
             <span id="end-session-message" className="text-sm">{endSessionAction} will end this session and clear all data. Are you sure you wish to continue?</span>
             <div className="flex justify-end gap-3">
               <button type="button" autoFocus onClick={() => setEndSessionAction(null)} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 transition-colors rounded text-xs font-bold tracking-wider">CANCEL</button>
-              <button type="button" onClick={() => { setEndSessionAction(null); changeMode(); }} className="px-4 py-2 border bg-red-600 border-red-500 hover:bg-red-700 transition-colors rounded text-xs font-bold tracking-wider">END SESSION</button>
+              <button type="button" onClick={() => {
+                const action = endSessionAction;
+                setEndSessionAction(null);
+                if (action === "Leaving guest mode") handleLogout();
+                else changeMode();
+              }} className="px-4 py-2 border bg-red-600 border-red-500 hover:bg-red-700 transition-colors rounded text-xs font-bold tracking-wider">END SESSION</button>
             </div>
           </div>
         </div>,
@@ -1128,8 +1138,8 @@ function Main() {
                     <button type="button" onClick={() => setEndSessionAction("Changing mode")} disabled={isChangingMode} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 disabled:opacity-50 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">
                       {isChangingMode ? "CHANGING MODE..." : "CHANGE MODE"}
                     </button>
-                    <button type="button" onClick={handleLogout} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">
-                      LOG OUT
+                    <button type="button" onClick={isGuest ? () => setEndSessionAction("Leaving guest mode") : handleLogout} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">
+                      {isGuest ? "SIGN IN" : "LOG OUT"}
                     </button>
                   </div>
 

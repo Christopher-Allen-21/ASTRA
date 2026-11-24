@@ -22,6 +22,7 @@ public interface MissionRunRepository extends JpaRepository<MissionRun, Long> {
     boolean existsBySatelliteIdAndUser_Username(Long satelliteId, String username);
     boolean existsBySatelliteIdAndUser_Id(Long satelliteId, UUID userId);
     void deleteBySatelliteId(Long satelliteId);
+    List<MissionRun> findByUser_Id(UUID userId);
     boolean existsByScenarioId(Long scenarioId);
 
     @Query("""
@@ -33,6 +34,7 @@ public interface MissionRunRepository extends JpaRepository<MissionRun, Long> {
             min(case when mr.status = 'COMPLETED' then mr.elapsedSeconds else null end)
         )
         from MissionRun mr
+        where mr.user.guest is null or mr.user.guest = false
         group by mr.user.username
         order by coalesce(sum(mr.score), 0.0) desc,
                 sum(case when mr.status = 'COMPLETED' then 1 else 0 end) desc,
@@ -51,6 +53,7 @@ public interface MissionRunRepository extends JpaRepository<MissionRun, Long> {
         )
         from MissionRun mr
         where mr.scenario.id = :scenarioId
+          and (mr.user.guest is null or mr.user.guest = false)
         group by mr.user.username
         order by coalesce(sum(mr.score), 0.0) desc,
                 sum(case when mr.status = 'COMPLETED' then 1 else 0 end) desc,

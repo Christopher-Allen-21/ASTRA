@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { API_URL, authFetch } from "../config/api";
-import { useAuth } from "../context/AuthContext";
+import { GUEST_DEBRIEF_KEY, useAuth } from "../context/AuthContext";
 
 interface DebriefData {
   sessionId: string;
@@ -14,13 +14,25 @@ interface DebriefData {
 }
 
 export default function MissionDebrief() {
-  const { setActiveSession } = useAuth();
+  const { setActiveSession, isGuest } = useAuth();
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [debriefData, setDebriefData] = useState<DebriefData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
+    // A guest's session no longer exists on the server; its debrief was handed over when it ended
+    if (isGuest) {
+      try {
+        const stored = sessionStorage.getItem(GUEST_DEBRIEF_KEY);
+        setDebriefData(stored ? JSON.parse(stored) : null);
+      } catch {
+        setDebriefData(null);
+      }
+      setLoading(false);
+      return;
+    }
+
     const params = new URLSearchParams(window.location.search);
     const id = params.get("sessionId") || localStorage.getItem("astra_session_id");
     setSessionId(id);
@@ -59,13 +71,14 @@ export default function MissionDebrief() {
   const success = debriefData?.status === "COMPLETED";
 
   const handleReturnToModeSelection = () => {
+    sessionStorage.removeItem(GUEST_DEBRIEF_KEY);
     setActiveSession(null, null);
     window.location.assign("/mode-selection");
   };
 
   const handleViewLeaderboard = () => {
     const params = new URLSearchParams();
-    if (sessionId) params.set("fromDebrief", sessionId);
+    if (sessionId && !isGuest) params.set("fromDebrief", sessionId);
     if (debriefData?.scenarioId != null) params.set("scenarioId", String(debriefData.scenarioId));
     const query = params.toString();
     const target = query ? `/leaderboard?${query}` : "/leaderboard";
@@ -109,6 +122,11 @@ export default function MissionDebrief() {
                 </div>
               </div>
             </div>
+          )}
+          {isGuest && !loading && (
+            <p className="mt-4 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-300" role="note">
+              You played as a guest, so this mission wasn't saved and doesn't count toward the leaderboard.
+            </p>
           )}
           {!loading && !error && !debriefData && (
             <p className="mt-3 text-sm text-slate-400">No debrief data available.</p>

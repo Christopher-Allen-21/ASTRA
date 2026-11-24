@@ -14,7 +14,7 @@ const modeOptions: ModeOption[] = [
 ];
 
 export default function ModeSelection() {
-  const { setActiveSession, logout } = useAuth();
+  const { setActiveSession, logout, isGuest } = useAuth();
   const [startingMode, setStartingMode] = useState<SimulationMode | null>(null);
   const [error, setError] = useState("");
 
@@ -55,10 +55,15 @@ export default function ModeSelection() {
         disabled={startingMode !== null}
         className="absolute right-5 top-5 rounded border border-slate-600 bg-slate-800 px-4 py-2 text-xs font-bold tracking-wider text-slate-100 transition-colors hover:bg-slate-700 disabled:opacity-50 sm:right-8"
       >
-        LOG OUT
+        {isGuest ? "SIGN IN" : "LOG OUT"}
       </button>
       <div className="w-full max-w-4xl text-center">
         <h1 className="m-0 text-3xl font-extrabold tracking-[0.12em] text-blue-300 sm:text-4xl md:text-5xl">ASTRA MISSION CONTROL</h1>
+        {isGuest && (
+          <p className="mx-auto mt-6 max-w-2xl rounded-md border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-300" role="note">
+            You're playing as a guest. Missions and free play work as normal, but nothing will be saved and achievements won't appear on the leaderboard. Sign in to keep your progress.
+          </p>
+        )}
         <div className="mx-auto mt-8 grid w-full max-w-2xl grid-cols-1 gap-4 sm:mt-12 sm:grid-cols-2 sm:gap-6">
           {modeOptions.map((option) => {
             const isStarting = startingMode === option.mode;

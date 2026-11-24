@@ -29,9 +29,17 @@ public class User {
     @Column(nullable = false, updatable = false)
     private Date createdAt;
 
+    // Guest accounts play without signing up; their sessions and mission runs are never kept
+    @Column(name = "is_guest")
+    private Boolean guest = false;
+
     public User(String username, String passwordHash) {
         this.username = username;
         this.passwordHash = passwordHash;
+    }
+
+    public boolean isGuestAccount() {
+        return Boolean.TRUE.equals(guest);
     }
 
     @PrePersist

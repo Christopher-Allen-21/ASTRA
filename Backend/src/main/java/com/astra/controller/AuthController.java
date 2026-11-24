@@ -5,10 +5,12 @@ import com.astra.dto.AuthResponse;
 import com.astra.model.SimulationSession;
 import com.astra.model.User;
 import com.astra.service.AuthService;
+import com.astra.service.GuestSessionService;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -20,9 +22,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final GuestSessionService guestSessionService;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, GuestSessionService guestSessionService) {
         this.authService = authService;
+        this.guestSessionService = guestSessionService;
     }
 
     @PostMapping("/register")
@@ -56,6 +60,36 @@ public class AuthController {
         }
     }
 
+    // Plays without an account; nothing the guest does is saved
+    @PostMapping("/guest")
+    public ResponseEntity<AuthResponse> loginAsGuest() {
+        User guest = authService.createGuestUser();
+        return ResponseEntity.ok(AuthResponse.builder()
+                .token(authService.generateToken(guest))
+                .username(guest.getUsername())
+                .guest(true)
+                .build());
+    }
+
+    // Called when a guest leaves; deletes the guest account and everything it created
+    @DeleteMapping("/guest")
+    public ResponseEntity<Map<String, String>> endGuest(Authentication authentication) {
+        if (authentication == null || !authentication.isAuthenticated()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+
+        User user = authService.findByUsername(authentication.getName()).orElse(null);
+        if (user == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        if (!user.isGuestAccount()) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("message", "Only guest accounts can be deleted this way"));
+        }
+        
+        guestSessionService.deleteGuest(user);
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/me")
     public ResponseEntity<Map<String, String>> currentUser(Authentication authentication) {
         if (authentication == null || !authentication.isAuthenticated()) {
@@ -71,7 +105,8 @@ public class AuthController {
     private Map<String, String> toUserResponse(User user) {
         return Map.of(
                 "username", user.getUsername(),
-                "userId", user.getId().toString()
+                "userId", user.getId().toString(),
+                "guest", String.valueOf(user.isGuestAccount())
         );
     }
 }

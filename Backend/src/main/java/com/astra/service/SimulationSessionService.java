@@ -1,5 +1,6 @@
 package com.astra.service;
 
+import com.astra.dto.MissionDebriefResponse;
 import com.astra.model.SimulationMode;
 import com.astra.model.SimulationSession;
 import com.astra.model.SimulationStatus;
@@ -21,15 +22,21 @@ public class SimulationSessionService {
     private final UserRepository userRepository;
     private final SimulationSessionRepository simulationSessionRepository;
     private final SimulationScheduler simulationScheduler;
+    private final GuestSessionService guestSessionService;
+    private final MissionDebriefService missionDebriefService;
 
     public SimulationSessionService(
             UserRepository userRepository,
             SimulationSessionRepository simulationSessionRepository,
-            SimulationScheduler simulationScheduler
+            SimulationScheduler simulationScheduler,
+            GuestSessionService guestSessionService,
+            MissionDebriefService missionDebriefService
     ) {
         this.userRepository = userRepository;
         this.simulationSessionRepository = simulationSessionRepository;
         this.simulationScheduler = simulationScheduler;
+        this.guestSessionService = guestSessionService;
+        this.missionDebriefService = missionDebriefService;
     }
 
     /**
@@ -51,23 +58,43 @@ public class SimulationSessionService {
                 return session;
             }
 
-            simulationScheduler.stopAndHibernateSession(session.getId());
-            session.setStatus(SimulationStatus.COMPLETED);
-            simulationSessionRepository.save(session);
+            finishSession(user, session);
         }
 
         SimulationSession session = new SimulationSession(user, mode, SimulationStatus.ACTIVE);
         return simulationSessionRepository.save(session);
     }
 
+    /**
+     * Ends the user's ongoing session. A guest's session is deleted, so its debrief can no longer be
+     * fetched later; it is returned here instead. Registered users get an empty result and fetch
+     * their debrief from the debrief endpoint.
+     */
     @Transactional
-    public void endActiveSession(String username) {
+    public Optional<MissionDebriefResponse> endActiveSession(String username) {
         User user = findUser(username);
-        findOngoingSession(user.getId()).ifPresent(session -> {
-            simulationScheduler.stopAndHibernateSession(session.getId());
-            session.setStatus(SimulationStatus.COMPLETED);
-            simulationSessionRepository.save(session);
-        });
+        Optional<SimulationSession> ongoing = findOngoingSession(user.getId());
+        if (ongoing.isEmpty()) {
+            return Optional.empty();
+        }
+
+        SimulationSession session = ongoing.get();
+        Optional<MissionDebriefResponse> guestDebrief = user.isGuestAccount()
+                ? missionDebriefService.debriefFor(session)
+                : Optional.empty();
+        finishSession(user, session);
+        return guestDebrief;
+    }
+
+    // Registered users' sessions are kept as COMPLETED; guests' sessions are deleted
+    private void finishSession(User user, SimulationSession session) {
+        if (user.isGuestAccount()) {
+            guestSessionService.discardSession(session);
+            return;
+        }
+        simulationScheduler.stopAndHibernateSession(session.getId());
+        session.setStatus(SimulationStatus.COMPLETED);
+        simulationSessionRepository.save(session);
     }
 
     private User findUser(String username) {
