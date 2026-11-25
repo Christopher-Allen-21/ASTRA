@@ -947,7 +947,7 @@ function Main() {
               id={`satellite-${satellite.id ?? index}`}
               position={Cartesian3.fromDegrees(satellite.longitude, satellite.latitude, satellite.altitude)}
               name={satellite.name || `Satellite ${index + 1}`}
-              description={`${"A satellite in "}${satellite.orbitAltitudeType}${" orbit on an "}${satellite.orbitPathType}${" path"}`}
+              description={`A satellite in ${satellite.orbitAltitudeType} orbit on ${/^[aeiou]/i.test(satellite.orbitPathType ?? "") ? "an" : "a"} ${satellite.orbitPathType} path`}
             >
               <ModelGraphics
                 uri="/3D Models/AcrimSAT-A.glb"
