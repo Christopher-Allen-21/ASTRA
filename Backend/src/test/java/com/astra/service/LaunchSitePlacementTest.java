@@ -16,6 +16,8 @@ import org.orekit.frames.FramesFactory;
 import org.orekit.frames.Frame;
 import org.orekit.bodies.OneAxisEllipsoid;
 import org.orekit.bodies.GeodeticPoint;
+import org.orekit.time.AbsoluteDate;
+import org.orekit.time.TimeScalesFactory;
 
 import java.util.Optional;
 
@@ -78,8 +80,11 @@ class LaunchSitePlacementTest {
 
         launch(equatorial, JOHNSON);
 
+        // The lowest inclination that reaches Johnson is its declination in the inertial frame at launch,
+        // which drifts by a few tenths of a degree over the day because of precession since J2000
         assertAbove(JOHNSON, equatorial);
-        assertEquals(29.5, equatorial.getInclination(), 0.2);
+        assertEquals(inertialDeclinationDegrees(JOHNSON, equatorial.getLastSimulationDateUtc()),
+                equatorial.getInclination(), 1e-6);
     }
 
     @Test
@@ -233,5 +238,17 @@ class LaunchSitePlacementTest {
     private static void assertAbove(GroundStation site, Satellite satellite) {
         assertEquals(site.getLatitude(), satellite.getLatitude(), POSITION_TOLERANCE_DEGREES);
         assertEquals(site.getLongitude(), satellite.getLongitude(), POSITION_TOLERANCE_DEGREES);
+    }
+
+    private static double inertialDeclinationDegrees(GroundStation station, String epochUtc) {
+        Frame earthFrame = FramesFactory.getITRF(IERSConventions.IERS_2010, true);
+        OneAxisEllipsoid earth = new OneAxisEllipsoid(Constants.WGS84_EARTH_EQUATORIAL_RADIUS,
+                Constants.WGS84_EARTH_FLATTENING, earthFrame);
+        GeodeticPoint site = new GeodeticPoint(Math.toRadians(station.getLatitude()),
+                Math.toRadians(station.getLongitude()), 0.0);
+        AbsoluteDate date = new AbsoluteDate(epochUtc, TimeScalesFactory.getUTC());
+        double z = earthFrame.getTransformTo(FramesFactory.getEME2000(), date)
+                .transformPosition(earth.transform(site)).normalize().getZ();
+        return Math.toDegrees(Math.abs(Math.asin(z)));
     }
 }
