@@ -30,7 +30,7 @@ describe("Resume Simulation button on asset screens", () => {
     assign.mockClear();
   });
 
-  test("resumes the simulation before returning to it once the action succeeds", async () => {
+  test("Resumes the simulation before returning to it once the action succeeds", async () => {
     global.fetch = vi.fn().mockResolvedValue({ ok: true, status: 200 });
     render(<CreateGroundStation />);
     expect(screen.queryByRole("button", { name: "Resume Simulation" })).not.toBeInTheDocument();
@@ -53,7 +53,7 @@ describe("Resume Simulation button on asset screens", () => {
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
-  test("is not shown when the action fails", async () => {
+  test("Resume Simulation button is not shown when creating an asset fails", async () => {
     global.fetch = vi.fn().mockResolvedValue({ ok: false, status: 500, statusText: "Error", text: async () => "" });
     render(<CreateGroundStation />);
 
@@ -63,7 +63,7 @@ describe("Resume Simulation button on asset screens", () => {
     expect(screen.queryByRole("button", { name: "Resume Simulation" })).not.toBeInTheDocument();
   });
 
-  test("stays on the screen and shows an error if resuming fails", async () => {
+  test("If resuming the simulation fails, an error is displayed", async () => {
     global.fetch = vi.fn()
       .mockResolvedValueOnce({ ok: true, status: 200 })
       .mockResolvedValueOnce({ ok: false, status: 500 });
