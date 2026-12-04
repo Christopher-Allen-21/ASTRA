@@ -2,6 +2,7 @@ import { useRef, useState, useEffect, useMemo } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createPortal } from "react-dom";
 import { MdLocationPin } from "react-icons/md";
+import { FaChevronDown, FaChevronUp, FaPlus, FaSatellite } from "react-icons/fa";
 import { API_URL, WS_URL, authFetch, getAuthToken } from "../config/api";
 
 import CreateSatellite from "./CreateSatellite";
@@ -134,6 +135,10 @@ function Main() {
   const [launching, setLaunching] = useState(false);
   const [missionSatelliteId, setMissionSatelliteId] = useState<number | null>(null);
   const [mission, setMission] = useState<MissionRun | null>(null);
+  // Which side panel is open as a bottom sheet on small screens (both are always shown on wide screens)
+  const [mobilePanel, setMobilePanel] = useState<"telemetry" | "mission" | null>(isScenario ? "mission" : null);
+  const toggleMobilePanel = (panel: "telemetry" | "mission") => setMobilePanel(current => current === panel ? null : panel);
+  const mobileSheetOpen = mobilePanel === "telemetry" || (mobilePanel === "mission" && scenario != null);
   const pendingSatelliteSelection = useRef<number | null>(null);
 
   const visibleSatellites = satelliteData;
@@ -897,7 +902,7 @@ function Main() {
   };
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-black text-slate-200 font-sans">
+    <div className="fixed inset-0 overflow-hidden bg-black text-slate-200 font-sans">
 
       {/* PIN INFO POPUP */}
       {selectedFeature && (
@@ -918,8 +923,8 @@ function Main() {
         </div>
       )}
 
-      {/* CESIUM OBJECTS */}
-      <div className="absolute inset-0 z-0">
+      {/* CESIUM OBJECTS (on small screens the globe shrinks to the space above an open bottom sheet, so it stays centered and visible) */}
+      <div className={`absolute inset-0 z-0 ${mobileSheetOpen ? "max-xl:bottom-[calc(35vh+4.5rem)]" : ""}`}>
         <Viewer
           full
           // Callback Ref to safely grab the viewer element once Resium mounts it
@@ -1001,7 +1006,34 @@ function Main() {
       <GlobeNavigation
         viewer={cesiumViewer}
         focusEntityId={selectedSatelliteId == null ? null : `satellite-${selectedSatelliteId}`}
+        className={mobileSheetOpen ? "max-xl:hidden" : ""}
       />
+
+      {/* SMALL-SCREEN PANEL TABS (the panels open as bottom sheets so the globe stays visible) */}
+      <div className="absolute bottom-4 left-2 z-20 flex gap-2 xl:hidden" role="group" aria-label="Panels">
+        <button
+          type="button"
+          aria-expanded={mobilePanel === "telemetry"}
+          aria-controls="telemetry-panel"
+          onClick={() => toggleMobilePanel("telemetry")}
+          className={`flex items-center gap-2 rounded border px-3 py-2 text-xs font-bold tracking-wider shadow-lg backdrop-blur-md transition-colors ${mobilePanel === "telemetry" ? "border-blue-400 bg-blue-900/80 text-blue-200" : "border-slate-600 bg-slate-900/80 hover:bg-slate-700"}`}
+        >
+          TELEMETRY
+          {mobilePanel === "telemetry" ? <FaChevronDown aria-hidden="true" className="size-3" /> : <FaChevronUp aria-hidden="true" className="size-3" />}
+        </button>
+        {scenario && (
+          <button
+            type="button"
+            aria-expanded={mobilePanel === "mission"}
+            aria-controls="mission-panel"
+            onClick={() => toggleMobilePanel("mission")}
+            className={`flex items-center gap-2 rounded border px-3 py-2 text-xs font-bold tracking-wider shadow-lg backdrop-blur-md transition-colors ${mobilePanel === "mission" ? "border-blue-400 bg-blue-900/80 text-blue-200" : "border-slate-600 bg-slate-900/80 hover:bg-slate-700"}`}
+          >
+            MISSION
+            {mobilePanel === "mission" ? <FaChevronDown aria-hidden="true" className="size-3" /> : <FaChevronUp aria-hidden="true" className="size-3" />}
+          </button>
+        )}
+      </div>
 
       {/* SCENARIO */}
       {scenario && (
@@ -1016,10 +1048,12 @@ function Main() {
           onLaunch={launchScenarioSatellite}
           onViewDebrief={openDebrief}
           openingDebrief={openingDebrief}
+          id="mission-panel"
+          className={mobilePanel === "mission" ? "" : "max-xl:hidden"}
         />
       )}
       {!scenario && scenarioError && (
-        <div className="absolute top-20 right-4 z-10 w-90 rounded-lg border border-red-500 bg-slate-900/80 p-4 text-xs text-red-400 backdrop-blur-md max-xl:top-36 max-xl:left-2 max-xl:right-2 max-xl:w-auto" role="alert">{scenarioError}</div>
+        <div className="absolute top-20 right-4 z-10 w-90 rounded-lg border border-red-500 bg-slate-900/80 p-4 text-xs text-red-400 backdrop-blur-md max-xl:top-32 max-xl:left-2 max-xl:right-2 max-xl:w-auto" role="alert">{scenarioError}</div>
       )}
 
       {/* MISSION RESULT */}
@@ -1074,34 +1108,38 @@ function Main() {
       )}
 
       {/* HEADER */}
-      <div className="absolute top-0 inset-x-0 z-10 flex min-h-14 flex-wrap items-center justify-between gap-2 border-b border-slate-700 bg-slate-900/80 px-3 py-2 shadow-lg backdrop-blur-md sm:px-6 xl:h-14 xl:flex-nowrap xl:py-0">
-        <div className="flex items-center gap-2 font-bold tracking-widest sm:gap-4">
+      <div className="absolute top-0 inset-x-0 z-10 flex min-h-14 flex-wrap items-center justify-between gap-2 border-b border-slate-700 bg-slate-900/80 px-2 py-2 shadow-lg backdrop-blur-md sm:px-6 xl:h-14 xl:flex-nowrap xl:gap-4 xl:py-0">
+        <div className="flex flex-1 items-center gap-2 font-bold tracking-widest sm:gap-4 xl:flex-none">
           <button type="button" onClick={() => setEndSessionAction("Going back")} disabled={isChangingMode} className="rounded border border-slate-600 bg-slate-800 px-2 py-2 text-xs font-bold tracking-wider transition-colors hover:bg-slate-700 disabled:opacity-50 sm:px-4">← BACK</button>
-          <span className="text-[10px] text-blue-400 sm:text-sm">ASTRA MISSION CONTROL</span>
+          <span className="flex-1 text-center text-xs text-blue-400 sm:text-sm xl:flex-none xl:text-left">ASTRA MISSION CONTROL</span>
         </div>
 
         {/* COMMAND & CONTROL PANEL */}
-        <div className="flex w-full flex-wrap items-center justify-center gap-1 sm:justify-end sm:gap-2 xl:w-auto xl:flex-nowrap xl:justify-end xl:gap-4">
-          <button onClick={toggleSolarPanels} className="shrink-0 rounded border border-slate-600 bg-slate-800 px-2 py-2 text-[10px] font-bold tracking-wider transition-colors hover:bg-slate-700 sm:px-4 sm:text-xs">TOGGLE SOLAR PANELS</button>
-          <button onClick={releasePayload} className="shrink-0 rounded border border-slate-600 bg-slate-800 px-2 py-2 text-[10px] font-bold tracking-wider transition-colors hover:bg-slate-700 sm:px-4 sm:text-xs">RELEASE PAYLOAD</button>
-          {/* <button className="shrink-0 rounded border border-slate-600 bg-slate-800 px-2 py-2 text-[10px] font-bold tracking-wider transition-colors hover:bg-slate-700 sm:px-4 sm:text-xs">IMPLEMENT BURN</button> */}
-          <button onClick={divertPower} disabled={!selectedSatelliteId || !selectedGroundStationId} className="shrink-0 rounded border border-slate-600 bg-slate-800 px-2 py-2 text-[10px] font-bold tracking-wider transition-colors hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50 sm:px-4 sm:text-xs">DIVERT POWER</button>
-          
-          {/* SETTINGS MENU (opening it also pauses the simulation) */}
+        {/* COMMANDS: their own compact row under the title on small screens, inline on wide screens */}
+        <div className="order-last grid w-full grid-cols-3 gap-1 sm:gap-2 xl:order-none xl:ml-auto xl:flex xl:w-auto xl:flex-nowrap xl:gap-4">
+          <button onClick={toggleSolarPanels} className="rounded border border-slate-600 bg-slate-800 px-1 py-1.5 text-[10px] font-bold leading-tight tracking-wider transition-colors hover:bg-slate-700 sm:px-4 sm:py-2 sm:text-xs xl:shrink-0">TOGGLE SOLAR PANELS</button>
+          <button onClick={releasePayload} className="rounded border border-slate-600 bg-slate-800 px-1 py-1.5 text-[10px] font-bold leading-tight tracking-wider transition-colors hover:bg-slate-700 sm:px-4 sm:py-2 sm:text-xs xl:shrink-0">RELEASE PAYLOAD</button>
+          {/* <button className="rounded border border-slate-600 bg-slate-800 px-1 py-1.5 text-[10px] font-bold leading-tight tracking-wider transition-colors hover:bg-slate-700 sm:px-4 sm:py-2 sm:text-xs xl:shrink-0">IMPLEMENT BURN</button> */}
+          <button onClick={divertPower} disabled={!selectedSatelliteId || !selectedGroundStationId} className="rounded border border-slate-600 bg-slate-800 px-1 py-1.5 text-[10px] font-bold leading-tight tracking-wider transition-colors hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50 sm:px-4 sm:py-2 sm:text-xs xl:shrink-0">DIVERT POWER</button>
+        </div>
+
+        {/* SETTINGS MENU (opening it also pauses the simulation) */}
+        <div className="flex shrink-0 items-center">
           <>
             <button
               type="button"
-              aria-label="Open settings"
-              title="Settings"
+              aria-label="Assets and settings"
+              title="Create or delete satellites and ground stations, and change display settings"
               aria-expanded={menuOpen}
               disabled={pauseLoading}
               onClick={() => { setMenuOpen(true); togglePause(true); }}
-              className="shrink-0 rounded border border-slate-600 bg-slate-800 px-3 py-1 transition-colors hover:bg-slate-700"
+              className="flex shrink-0 items-center gap-2 rounded border border-blue-400/70 bg-slate-800 px-3 py-1.5 text-blue-200 transition-colors hover:bg-slate-700"
             >
-              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="size-6">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.325.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 0 1 1.37.49l1.296 2.247a1.125 1.125 0 0 1-.26 1.431l-1.003.827c-.293.241-.438.613-.43.992a7.723 7.723 0 0 1 0 .255c-.008.378.137.75.43.991l1.004.827c.424.35.534.955.26 1.43l-1.298 2.247a1.125 1.125 0 0 1-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.47 6.47 0 0 1-.22.128c-.331.183-.581.495-.644.869l-.213 1.281c-.09.543-.56.94-1.11.94h-2.594c-.55 0-1.019-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 0 1-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 0 1-1.369-.49l-1.297-2.247a1.125 1.125 0 0 1 .26-1.431l1.004-.827c.292-.24.437-.613.43-.991a6.932 6.932 0 0 1 0-.255c.007-.38-.138-.751-.43-.992l-1.004-.827a1.125 1.125 0 0 1-.26-1.43l1.297-2.247a1.125 1.125 0 0 1 1.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.086.22-.128.332-.183.582-.495.644-.869l.214-1.28Z" />
-                <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
-              </svg>
+              <FaSatellite aria-hidden="true" className="size-4" />
+              <span className="text-xs font-bold tracking-wider">ASSETS</span>
+              <span aria-hidden="true" className="grid size-4 place-items-center rounded-full bg-blue-500 text-white">
+                <FaPlus className="size-2" />
+              </span>
             </button>
 
             {menuOpen && typeof document !== 'undefined' && createPortal(
@@ -1110,6 +1148,15 @@ function Main() {
                 {/* Updated Menu Container with your color, blur, and background styles */}
                 <div role="dialog" aria-label="Settings menu" className="flex flex-col gap-6 w-[90vw] max-w-sm border border-slate-700 bg-slate-900/80 backdrop-blur-md p-5 text-slate-200 shadow-lg rounded-lg">
                   
+                  {/* ASSETS SECTION */}
+                  <div className="flex flex-col shrink-0 gap-3">
+                    <h2 className="border-b border-slate-700 pb-2 text-xs font-bold text-slate-400">SATELLITES &amp; GROUND STATIONS</h2>
+                    <a href={`/create-satellite?returnTo=${encodeURIComponent(getSimulationReturnPath())}`} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">Create Satellite</a>
+                    <a href={`/delete-satellite?returnTo=${encodeURIComponent(getSimulationReturnPath())}`} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">Delete Satellite</a>
+                    <a href={`/create-ground-station?returnTo=${encodeURIComponent(getSimulationReturnPath())}`} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">Create Ground Station</a>
+                    <a href={`/delete-ground-station?returnTo=${encodeURIComponent(getSimulationReturnPath())}`} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">Delete Ground Station</a>
+                  </div>
+
                   {/* DISPLAY SECTION */}
                   <div className="flex flex-col shrink-0">
                     <h2 className="mb-3 border-b border-slate-700 pb-2 text-xs font-bold text-slate-400">DISPLAY</h2>
@@ -1125,14 +1172,6 @@ function Main() {
                     </label>
                   </div>
                   
-                  {/* CUSTOMIZATION SECTION */}
-                  <div className="flex flex-col shrink-0 gap-3">
-                    <h2 className="border-b border-slate-700 pb-2 text-xs font-bold text-slate-400">CUSTOMIZATION</h2>
-                    <a href={`/create-satellite?returnTo=${encodeURIComponent(getSimulationReturnPath())}`} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">Create Satellite</a>
-                    <a href={`/delete-satellite?returnTo=${encodeURIComponent(getSimulationReturnPath())}`} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">Delete Satellite</a>
-                    <a href={`/create-ground-station?returnTo=${encodeURIComponent(getSimulationReturnPath())}`} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">Create Ground Station</a>
-                    <a href={`/delete-ground-station?returnTo=${encodeURIComponent(getSimulationReturnPath())}`} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider text-center">Delete Ground Station</a>
-                  </div>
 
                   <div className="flex flex-col shrink-0 gap-3 border-t border-slate-700 pt-4">
                     <button type="button" onClick={() => setEndSessionAction("Changing mode")} disabled={isChangingMode} className="px-4 py-2 border bg-slate-800 border-slate-600 hover:bg-slate-700 disabled:opacity-50 cursor-pointer transition-colors rounded text-xs font-bold tracking-wider">
@@ -1159,14 +1198,14 @@ function Main() {
             )}
           </>
         </div>
-        {sessionActionError && <p role="alert" className="absolute right-6 top-14 text-xs text-red-400">{sessionActionError}</p>}
+        {sessionActionError && <p role="alert" className="absolute right-6 top-full mt-1 text-xs text-red-400">{sessionActionError}</p>}
       </div>
 
       {/* TELEMETRY DASHBOARD */}
-      <div className="absolute top-20 left-4 bottom-10 z-10 flex w-100 flex-col gap-6 overflow-x-hidden overflow-y-auto overscroll-contain rounded-lg border border-slate-700 bg-slate-900/80 p-5 shadow-lg backdrop-blur-md [&>div]:shrink-0 max-xl:top-36 max-xl:left-2 max-xl:right-2 max-xl:w-auto">
+      <div id="telemetry-panel" className={`absolute top-20 left-4 bottom-10 z-10 flex w-100 flex-col gap-6 overflow-x-hidden overflow-y-auto overscroll-contain rounded-lg border border-slate-700 bg-slate-900/80 p-5 shadow-lg backdrop-blur-md [&>div]:shrink-0 max-xl:top-auto max-xl:bottom-18 max-xl:left-2 max-xl:right-2 max-xl:h-[35vh] max-xl:w-auto max-xl:gap-4 max-xl:p-3 ${mobilePanel === "telemetry" ? "" : "max-xl:hidden"}`}>
 
         <div>
-          <h2 className="text-sm font-bold tracking-widest text-slate-200 mb-3">SIMULATION SPEED</h2>
+          <h2 className="text-sm font-bold tracking-widest text-slate-200 mb-3 max-xl:mb-2 max-xl:text-xs">SIMULATION SPEED</h2>
           <div className="flex items-stretch gap-4">
             <PauseButton
               isPaused={isPaused}
@@ -1191,8 +1230,8 @@ function Main() {
 
         {/* ASSETS SECTION */}
         <div>
-          <div className="flex justify-between border-b border-slate-700 pb-2 mb-3">
-            <h2 className="text-sm font-bold tracking-widest text-slate-200">ASSETS</h2>
+          <div className="flex justify-between border-b border-slate-700 pb-2 mb-3 max-xl:mb-2">
+            <h2 className="text-sm font-bold tracking-widest text-slate-200 max-xl:text-xs">ASSETS</h2>
             <div className="flex items-center gap-2">
               {!isFetching && contactStatus?.currentlyVisible === true && (
                 <>
@@ -1208,7 +1247,7 @@ function Main() {
               )}
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-8">
+          <div className="grid grid-cols-2 gap-8 max-xl:gap-3">
 
             {/* Ground Stations */}
             <div className="flex flex-col gap-4">
@@ -1253,7 +1292,7 @@ function Main() {
 
         {/* LIVE TELEMETRY SECTION */}
         <div className="pointer-events-none">
-          <h2 className="text-sm font-bold tracking-widest text-slate-200 border-b border-slate-700 pb-2 mb-3">LIVE TELEMETRY</h2>
+          <h2 className="text-sm font-bold tracking-widest text-slate-200 border-b border-slate-700 pb-2 mb-3 max-xl:mb-2 max-xl:text-xs">LIVE TELEMETRY</h2>
           {(() => {
             const activeData = satelliteData.find(s => s.id === selectedSatelliteId);
 
@@ -1262,7 +1301,7 @@ function Main() {
             }
 
             return (
-              <div className="flex flex-col gap-2 font-mono text-sm">
+              <div className="flex flex-col gap-2 font-mono text-sm max-xl:grid max-xl:grid-cols-2 max-xl:gap-x-4 max-xl:gap-y-1.5 max-xl:text-xs">
                 <div className="flex justify-between">
                   <span className="text-slate-400">VELOCITY:</span>
                   <span>{formatNumber(activeData.velocity, 2)} m/s</span>
@@ -1285,7 +1324,7 @@ function Main() {
                 </div>
 
                 <div className="flex items-center gap-3 w-full">
-                  <span className="w-20 shrink-0 text-slate-400 font-medium">BATTERY:</span>
+                  <span className="w-20 shrink-0 text-slate-400 font-medium max-xl:w-auto">BATTERY:</span>
                   <div className="relative flex-1 bg-slate-500 rounded-full h-5 overflow-hidden">
                     <div className="bg-green-400 h-full rounded-full" style={{ width: `${activeData.batteryLevel?.toFixed(1) ?? 100}%` }}></div>
                     <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-white drop-shadow-md">{formatNumber(activeData.batteryLevel ?? 100, 1)}%</span>
@@ -1293,15 +1332,15 @@ function Main() {
                 </div>
 
                 <div className="flex items-center gap-3 w-full">
-                  <span className="w-20 shrink-0 text-slate-400 font-medium">FUEL:</span>
+                  <span className="w-20 shrink-0 text-slate-400 font-medium max-xl:w-auto">FUEL:</span>
                   <div className="relative flex-1 bg-slate-500 rounded-full h-5 overflow-hidden">
                     <div className="bg-green-400 h-full rounded-full" style={{ width: `${activeData.fuelLevel?.toFixed(1) ?? 100}%` }}></div>
                     <span className="absolute inset-0 flex items-center justify-center text-xs font-bold text-white drop-shadow-md">{formatNumber(activeData.fuelLevel ?? 100, 1)}%</span>
                   </div>
                 </div>
                 {/* DIAGNOSTICS SECTION */}
-                <div className="pointer-events-none">
-                  <h2 className="text-sm font-bold tracking-widest text-slate-200 border-b border-slate-700 pb-2 mb-3">DIAGNOSTICS</h2>
+                <div className="pointer-events-none max-xl:col-span-2 max-xl:mt-2">
+                  <h2 className="text-sm font-bold tracking-widest text-slate-200 border-b border-slate-700 pb-2 mb-3 max-xl:mb-2 max-xl:text-xs">DIAGNOSTICS</h2>
                   <ul className="flex flex-col gap-2 font-mono text-xs text-slate-300">
                     <li>&gt; Solar Array: <span id="solar-panel-status" className={solarPanelsDeployed ? "text-green-400" : "text-yellow-400"}>{solarPanelsDeployed ? "DEPLOYED" : "RETRACTED"}</span></li>
                     <li>&gt; Payload: <span className={payloadDeployed ? "text-green-400" : "text-yellow-400"}>{payloadDeployed ? "RELEASED" : "SECURED"}</span></li>

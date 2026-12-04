@@ -25,6 +25,7 @@ type GlobeNavigationProps = {
   viewer: Viewer | null;
   // Cesium entity ID of the selected satellite, if any, so the camera can lock back onto it
   focusEntityId: string | null;
+  className?: string;
 };
 
 type RotateDirection = "left" | "right" | "up" | "down";
@@ -103,7 +104,7 @@ const isTypingTarget = (target: EventTarget | null) =>
 const buttonClass = "grid h-9 w-9 place-items-center rounded border border-slate-600 bg-slate-800 text-sm font-bold text-slate-100 transition-colors hover:border-blue-400 hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-40";
 
 // On-screen and keyboard controls for moving around the globe
-export default function GlobeNavigation({ viewer, focusEntityId }: GlobeNavigationProps) {
+export default function GlobeNavigation({ viewer, focusEntityId, className = "" }: GlobeNavigationProps) {
   const [showHelp, setShowHelp] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -149,15 +150,15 @@ export default function GlobeNavigation({ viewer, focusEntityId }: GlobeNavigati
   if (!viewer) return null;
 
   return (
-    <div ref={containerRef} className="absolute bottom-4 right-4 z-20 flex flex-col items-end gap-2">
+    <div ref={containerRef} className={`absolute bottom-4 right-4 z-20 flex flex-col items-end gap-2 max-xl:right-2 ${className}`}>
       {showHelp && (
-        <div id="globe-controls-help" className="w-72 rounded-lg border border-slate-700 bg-slate-900/90 p-4 text-xs text-slate-200 shadow-lg backdrop-blur-md">
+        <div id="globe-controls-help" className="w-72 max-w-[calc(100vw-1rem)] rounded-lg border border-slate-700 bg-slate-900/90 p-4 text-xs text-slate-200 shadow-lg backdrop-blur-md">
           <h2 className="mb-2 border-b border-slate-700 pb-2 font-bold tracking-widest text-slate-400">GLOBE CONTROLS</h2>
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5">
             <dt className="font-mono text-blue-300">Drag</dt><dd>Spin the globe / orbit the satellite</dd>
-            <dt className="font-mono text-blue-300">Scroll</dt><dd>Zoom in and out</dd>
-            <dt className="font-mono text-blue-300">Ctrl + drag</dt><dd>Tilt the view</dd>
-            <dt className="font-mono text-blue-300">Click</dt><dd>Fly to a satellite or ground station</dd>
+            <dt className="font-mono text-blue-300">Scroll / pinch</dt><dd>Zoom in and out</dd>
+            <dt className="font-mono text-blue-300">Ctrl + drag</dt><dd>Tilt the view (two-finger drag on touch)</dd>
+            <dt className="font-mono text-blue-300">Click / tap</dt><dd>Fly to a satellite or ground station</dd>
             <dt className="font-mono text-blue-300">Arrows / WASD</dt><dd>Rotate</dd>
             <dt className="font-mono text-blue-300">+ / −</dt><dd>Zoom</dd>
             <dt className="font-mono text-blue-300">H</dt><dd>Whole-globe view (stops following)</dd>
@@ -166,8 +167,9 @@ export default function GlobeNavigation({ viewer, focusEntityId }: GlobeNavigati
         </div>
       )}
 
-      <div className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900/80 p-2 shadow-lg backdrop-blur-md">
-        <div className="grid grid-cols-3 gap-1">
+      <div className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-900/80 p-2 shadow-lg backdrop-blur-md max-xl:flex-col max-xl:gap-1 max-xl:p-1.5">
+        {/* Arrow pad is hidden on small screens, where dragging the globe rotates it */}
+        <div className="grid grid-cols-3 gap-1 max-xl:hidden">
           <span />
           <button type="button" className={buttonClass} onClick={() => rotate(viewer, "up")} aria-label="Rotate up" title="Rotate up (↑ / W)">
             <FaArrowUp aria-hidden="true" />
@@ -199,11 +201,14 @@ export default function GlobeNavigation({ viewer, focusEntityId }: GlobeNavigati
           <button type="button" className={buttonClass} onClick={() => focusSatellite(viewer, focusEntityId)} disabled={!focusEntityId} aria-label="Follow selected satellite" title="Follow selected satellite (F)">
             <FaSatellite aria-hidden="true" />
           </button>
+          <button type="button" className={`${buttonClass} xl:hidden`} onClick={() => resetView(viewer)} aria-label="Whole-globe view" title="Whole-globe view (H)">
+            <FaHome aria-hidden="true" />
+          </button>
         </div>
 
         <button
           type="button"
-          className={`${buttonClass} self-start`}
+          className={`${buttonClass} self-start max-xl:self-auto`}
           onClick={() => setShowHelp(open => !open)}
           aria-expanded={showHelp}
           aria-controls="globe-controls-help"
