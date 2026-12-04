@@ -2,6 +2,24 @@ import { useEffect, useState } from "react";
 import { API_URL, authFetch } from "../config/api";
 import { getSimulationSettingsPath } from "../utils/navigation";
 import ResumeSimulationButton from "../components/ResumeSimulationButton";
+import Dropdown from "../components/Dropdown";
+
+const ORBIT_ALTITUDE_OPTIONS = [
+  { value: "LEO", label: "LEO" },
+  { value: "MEO", label: "MEO" },
+  { value: "GEO", label: "GEO" },
+  { value: "ABOVE_GEO", label: "Above GEO" },
+  { value: "CUSTOM", label: "Custom" }
+];
+
+const ORBIT_PATH_OPTIONS = [
+  { value: "EQUATORIAL", label: "Equatorial" },
+  { value: "INCLINED", label: "Inclined" },
+  { value: "POLAR", label: "Polar" },
+  { value: "SUN_SYNCHRONOUS", label: "Sun-synchronous" },
+  { value: "HIGHLY_ELLIPTICAL", label: "Highly elliptical" },
+  { value: "CUSTOM", label: "Custom" }
+];
 
 type OrbitAltitudeType = "LEO" | "MEO" | "GEO" | "ABOVE_GEO" | "CUSTOM";
 type OrbitPathType = "EQUATORIAL" | "INCLINED" | "POLAR" | "SUN_SYNCHRONOUS" | "HIGHLY_ELLIPTICAL" | "CUSTOM";
@@ -118,45 +136,49 @@ export default function CreateSatellite() {
               <input name="batteryLevel" type="number" min="1" max="100" step="any" placeholder="Battery Level (%)" required />
               <label className="mt-2 block text-sm">
                 Launch site
-                <select name="launchSite" required defaultValue="" disabled={isLoadingGroundStations || groundStations.length === 0}>
-                  <option value="" disabled>{isLoadingGroundStations ? "Loading ground stations..." : "Select a ground station"}</option>
-                  {groundStations.map((station) => <option key={station.id} value={station.name}>{station.name}</option>)}
-                </select>
+                <Dropdown
+                  name="launchSite"
+                  required
+                  defaultValue=""
+                  disabled={isLoadingGroundStations || groundStations.length === 0}
+                  className="mt-2"
+                  options={[
+                    { value: "", label: isLoadingGroundStations ? "Loading ground stations..." : "Select a ground station", disabled: true },
+                    ...groundStations.map((station) => ({ value: station.name, label: station.name }))
+                  ]}
+                />
               </label>
               {!isLoadingGroundStations && groundStations.length === 0 && (
                 <p className="mt-2 text-sm text-slate-400">Create a ground station before creating a satellite.</p>
               )}
-              <select
-                name="orbitAltitudeType"
-                value={orbitAltitudeType}
-                onChange={(event) => setOrbitAltitudeType(event.target.value as OrbitAltitudeType)}
-                required
-              >
-                <option value="LEO">LEO</option>
-                <option value="MEO">MEO</option>
-                <option value="GEO">GEO</option>
-                <option value="ABOVE_GEO">Above GEO</option>
-                <option value="CUSTOM">Custom</option>
-              </select>
+              <label className="mt-2 block text-sm">
+                Orbit altitude
+                <Dropdown
+                  name="orbitAltitudeType"
+                  value={orbitAltitudeType}
+                  onValueChange={(next) => setOrbitAltitudeType(next as OrbitAltitudeType)}
+                  required
+                  className="mt-2"
+                  options={ORBIT_ALTITUDE_OPTIONS}
+                />
+              </label>
               {orbitAltitudeType === "CUSTOM" && (
                 <label className="mt-2 block text-sm">
                   Semi-major axis (meters, greater than 6,378,137)
                   <input name="semiMajorAxis" type="number" min="6378137" step="any" required />
                 </label>
               )}
-              <select
-                name="orbitPathType"
-                value={orbitPathType}
-                onChange={(event) => setOrbitPathType(event.target.value as OrbitPathType)}
-                required
-              >
-                <option value="EQUATORIAL">Equatorial</option>
-                <option value="INCLINED">Inclined</option>
-                <option value="POLAR">Polar</option>
-                <option value="SUN_SYNCHRONOUS">Sun-synchronous</option>
-                <option value="HIGHLY_ELLIPTICAL">Highly elliptical</option>
-                <option value="CUSTOM">Custom</option>
-              </select>
+              <label className="mt-2 block text-sm">
+                Orbit path
+                <Dropdown
+                  name="orbitPathType"
+                  value={orbitPathType}
+                  onValueChange={(next) => setOrbitPathType(next as OrbitPathType)}
+                  required
+                  className="mt-2"
+                  options={ORBIT_PATH_OPTIONS}
+                />
+              </label>
               {orbitPathType === "CUSTOM" && (
                 <div className="mt-2 space-y-2">
                   <label className="block text-sm">

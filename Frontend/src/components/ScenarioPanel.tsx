@@ -1,4 +1,5 @@
 import { formatNumber } from "../utils/format";
+import Dropdown from "./Dropdown";
 
 export type ScenarioObjective = {
   id: number;
@@ -106,9 +107,11 @@ type ScenarioPanelProps = {
   onLaunch: () => void;
   onViewDebrief: () => void;
   openingDebrief: boolean;
+  className?: string;
+  id?: string;
 };
 
-export default function ScenarioPanel({ scenario, scenarios, onSelectScenario, mission, satellite, launching, error, onLaunch, onViewDebrief, openingDebrief }: ScenarioPanelProps) {
+export default function ScenarioPanel({ scenario, scenarios, onSelectScenario, mission, satellite, launching, error, onLaunch, onViewDebrief, openingDebrief, className = "", id }: ScenarioPanelProps) {
   const status = mission?.status ?? "NOT_LAUNCHED";
   const timeLimitSeconds = 600;
   const remainingSeconds = Math.max(0, timeLimitSeconds - (mission?.elapsedSeconds ?? 0));
@@ -117,21 +120,21 @@ export default function ScenarioPanel({ scenario, scenarios, onSelectScenario, m
     !mission?.completedObjectiveIds.includes(objective.id) && !mission?.failedObjectiveIds.includes(objective.id))?.id;
 
   return (
-    <div className="absolute top-20 right-4 z-10 flex max-h-[calc(100vh-17rem)] w-90 flex-col gap-5 overflow-y-auto overscroll-contain rounded-lg border border-slate-700 bg-slate-900/80 p-5 shadow-lg backdrop-blur-md max-xl:top-36 max-xl:left-2 max-xl:right-2 max-xl:max-h-[calc(100vh-11rem)] max-xl:w-auto">
+    <div id={id} className={`absolute top-20 right-4 z-10 flex max-h-[calc(100vh-17rem)] w-90 flex-col gap-5 overflow-y-auto overscroll-contain rounded-lg border border-slate-700 bg-slate-900/80 p-5 shadow-lg backdrop-blur-md max-xl:top-auto max-xl:bottom-18 max-xl:left-2 max-xl:right-2 max-xl:h-[35vh] max-xl:max-h-none max-xl:w-auto max-xl:gap-4 max-xl:p-3 ${className}`}>
       <div className="rounded-lg border border-blue-500/70 bg-blue-500/10 p-3 shadow-[0_0_12px_rgba(59,130,246,0.35)]">
         <label htmlFor="scenario-select" className="mb-2 block text-xs font-bold tracking-widest text-blue-300">SELECT SCENARIO</label>
         <div className="relative">
-          <select
+          <Dropdown
             id="scenario-select"
-            value={scenario.id}
-            onChange={event => onSelectScenario(Number(event.target.value))}
+            value={String(scenario.id)}
+            onValueChange={next => onSelectScenario(Number(next))}
             disabled={mission != null || launching}
-            className="w-full cursor-pointer appearance-none rounded border-2 border-blue-400 bg-slate-950 py-2 pl-3 pr-9 text-sm font-bold text-slate-100 transition-colors hover:border-blue-300 focus:outline-none focus:ring-2 focus:ring-blue-400/60 disabled:cursor-not-allowed disabled:border-slate-600 disabled:opacity-60"
-          >
-            {(scenarios.length > 0 ? scenarios : [scenario]).map((option, index) => (
-              <option key={option.id} value={option.id}>Scenario #{index + 1}: {option.name}</option>
-            ))}
-          </select>
+            triggerClassName="min-h-11 cursor-pointer rounded border-2 border-blue-400 bg-slate-950 py-2 pl-3 pr-9 text-sm font-bold text-slate-100 transition-colors hover:border-blue-300 disabled:cursor-not-allowed disabled:border-slate-600 disabled:opacity-60"
+            options={(scenarios.length > 0 ? scenarios : [scenario]).map((option, index) => ({
+              value: String(option.id),
+              label: `Scenario #${index + 1}: ${option.name}`
+            }))}
+          />
           <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-blue-300">▼</span>
         </div>
         <p className="mt-2 text-[11px] text-slate-400">

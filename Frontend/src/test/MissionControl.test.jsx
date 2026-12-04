@@ -431,7 +431,7 @@ describe("App Component - Astra Mission Control", () => {
     expect(screen.getByText("ASTRA MISSION CONTROL")).toBeInTheDocument();
     expect(screen.getByTestId("mock-viewer")).toBeInTheDocument();
     
-    fireEvent.click(await screen.findByRole("button", { name: "Open settings" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Assets and settings" }));
     
     // Check that the simulation is paused after opening the settings menu
     await waitFor(() => expect(global.fetch).toHaveBeenCalledWith(
@@ -460,7 +460,7 @@ describe("App Component - Astra Mission Control", () => {
       return Promise.reject(new Error("Unknown API Endpoint: " + url));
     });
     renderMissionControl();
-    fireEvent.click(await screen.findByRole("button", { name: "Open settings" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Assets and settings" }));
     const changeModeButtons = await screen.findAllByRole("button", { name: "CHANGE MODE" });
     fireEvent.click(changeModeButtons[changeModeButtons.length - 1]);
     expect(screen.getByRole("alertdialog")).toHaveTextContent("Changing mode will end this session and clear all data");
@@ -485,7 +485,7 @@ describe("App Component - Astra Mission Control", () => {
     localStorage.setItem("astra_mode", "FREE_PLAY");
     window.history.replaceState(null, "", "/mission-control");
     renderMissionControl();
-    fireEvent.click(await screen.findByRole("button", { name: "Open settings" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Assets and settings" }));
     fireEvent.click(await screen.findByRole("button", { name: "CHANGE MODE" }));
     fireEvent.click(screen.getByRole("button", { name: "CANCEL" }));
 
@@ -511,7 +511,7 @@ describe("App Component - Astra Mission Control", () => {
     });
 
     renderMissionControl();
-    fireEvent.click(await screen.findByRole("button", { name: "Open settings" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Assets and settings" }));
     const logoutButtons = await screen.findAllByRole("button", { name: "LOG OUT" });
     fireEvent.click(logoutButtons[logoutButtons.length - 1]);
 
@@ -535,7 +535,7 @@ describe("App Component - Astra Mission Control", () => {
 
     renderMissionControl();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Open settings" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Assets and settings" }));
     expect(await screen.findByRole("dialog", { name: "Settings menu" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "RESUME" }));
@@ -558,7 +558,7 @@ describe("App Component - Astra Mission Control", () => {
   test("Clicking the latitude/longitude lines check box toggles the lines on the map", async () => {
     renderMissionControl();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Open settings" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Assets and settings" }));
 
     const latitudeLongitudeCheckbox = await screen.findByRole("checkbox", {
       name: "Latitude / Longitude Lines"
@@ -580,7 +580,7 @@ describe("App Component - Astra Mission Control", () => {
   test("Clicking the satellite orbit lines check box toggles the orbit lines on the map", async () => {
     renderMissionControl();
 
-    fireEvent.click(await screen.findByRole("button", { name: "Open settings" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Assets and settings" }));
 
     const satelliteOrbitCheckbox = await screen.findByRole("checkbox", {
       name: "Satellite Orbit Lines"
