@@ -1,6 +1,6 @@
 # Penn State University - SWENG 894 - ASTRA Capstone Project
 
-The Penn State Masters of Software Engineering (MSE) program includes a culminating Capstone project. The goal of this Capstone project nicknamed ASTRA (Autonomous Spacecraft Telemetry & Runtime Architecture) will be to create a mission control simulator to direct satellites based on real-time telemetry data.
+The Penn State Masters of Software Engineering (MSE) program includes a culminating Capstone project. The goal of this Capstone project nicknamed ASTRA (Autonomous Spacecraft Telemetry & Runtime Architecture) is to create a mission control simulator to command and control satellites using real-time telemetry data.
 
 ## Repos and Kanban Board 
 - **Project Management Tool**: [ASTRA Kanban](https://github.com/users/bpyle02/projects/1/views/1)
